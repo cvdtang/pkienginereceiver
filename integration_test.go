@@ -67,7 +67,7 @@ const (
 
 	tokenReferencePodImage = "busybox"
 	// renovate: datasource=docker depName=rancher/k3s
-	k3sImage = "rancher/k3s:v1.37.2-k3s1"
+	k3sImage = "rancher/k3s:v1.37.3-k3s1"
 	// renovate: datasource=docker depName=hashicorp/vault
 	vaultVersion = "2.2.2"
 	// renovate: datasource=docker depName=openbao/openbao
