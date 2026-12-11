@@ -1,4 +1,9 @@
 type: pkiengine
+github_project: cvdtang/pkienginereceiver
+display_name: OpenTelemetry Collector PKI engine receiver
+description: |
+  This OpenTelemetry Collector Receiver scrapes metrics for [OpenBao](https://openbao.org/) and [Vault](https://www.hashicorp.com/en/products/vault) PKI engines by auto-discovering mounts, issuers, certificate revocation lists (CRLs) and leaf certificates.
+  It supports setups where the CRLs are hosted outside of the secret store, e.g., in multi-tier PKI setups with an offline root.
 
 tests:
   config:
@@ -12,6 +17,7 @@ status:
   stability:
     development: [metrics]
   distributions: []
+  disable_codecov_badge: true
   codeowners:
     active: [cvdtang]
 

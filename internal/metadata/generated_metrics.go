@@ -4,11 +4,11 @@ package metadata
 
 import (
 	"go.opentelemetry.io/collector/component"
-	"go.opentelemetry.io/collector/filter"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/xpdata/xhash"
 	"go.opentelemetry.io/collector/receiver"
+	"go.opentelemetry.io/collector/strmatch"
 	"slices"
 	"time"
 )
@@ -1327,8 +1327,8 @@ type MetricsBuilder struct {
 	metricsCapacity                                 int                  // maximum observed number of metrics per resource.
 	metricsBuffer                                   pmetric.Metrics      // accumulates metrics data before emitting.
 	buildInfo                                       component.BuildInfo  // contains version information.
-	resourceAttributeIncludeFilter                  map[string]filter.Filter
-	resourceAttributeExcludeFilter                  map[string]filter.Filter
+	resourceAttributeIncludeFilter                  map[string]strmatch.Matcher
+	resourceAttributeExcludeFilter                  map[string]strmatch.Matcher
 	metricPkiengineCertX509NotAfter                 metricPkiengineCertX509NotAfter
 	metricPkiengineCertX509NotBefore                metricPkiengineCertX509NotBefore
 	metricPkiengineCrlCacheHits                     metricPkiengineCrlCacheHits
@@ -1380,20 +1380,20 @@ func NewMetricsBuilder(mbc MetricsBuilderConfig, settings receiver.Settings, opt
 		metricPkiengineMountCertificatesStored:          newMetricPkiengineMountCertificatesStored(mbc.Metrics.PkiengineMountCertificatesStored),
 		metricPkiengineMountErrors:                      newMetricPkiengineMountErrors(mbc.Metrics.PkiengineMountErrors),
 		metricPkiengineRateLimitThrottled:               newMetricPkiengineRateLimitThrottled(mbc.Metrics.PkiengineRateLimitThrottled),
-		resourceAttributeIncludeFilter:                  make(map[string]filter.Filter),
-		resourceAttributeExcludeFilter:                  make(map[string]filter.Filter),
+		resourceAttributeIncludeFilter:                  make(map[string]strmatch.Matcher),
+		resourceAttributeExcludeFilter:                  make(map[string]strmatch.Matcher),
 	}
 	if mbc.ResourceAttributes.EngineAddress.MetricsInclude != nil {
-		mb.resourceAttributeIncludeFilter["engine.address"] = filter.CreateFilter(mbc.ResourceAttributes.EngineAddress.MetricsInclude)
+		mb.resourceAttributeIncludeFilter["engine.address"] = strmatch.New(mbc.ResourceAttributes.EngineAddress.MetricsInclude)
 	}
 	if mbc.ResourceAttributes.EngineAddress.MetricsExclude != nil {
-		mb.resourceAttributeExcludeFilter["engine.address"] = filter.CreateFilter(mbc.ResourceAttributes.EngineAddress.MetricsExclude)
+		mb.resourceAttributeExcludeFilter["engine.address"] = strmatch.New(mbc.ResourceAttributes.EngineAddress.MetricsExclude)
 	}
 	if mbc.ResourceAttributes.EngineNamespace.MetricsInclude != nil {
-		mb.resourceAttributeIncludeFilter["engine.namespace"] = filter.CreateFilter(mbc.ResourceAttributes.EngineNamespace.MetricsInclude)
+		mb.resourceAttributeIncludeFilter["engine.namespace"] = strmatch.New(mbc.ResourceAttributes.EngineNamespace.MetricsInclude)
 	}
 	if mbc.ResourceAttributes.EngineNamespace.MetricsExclude != nil {
-		mb.resourceAttributeExcludeFilter["engine.namespace"] = filter.CreateFilter(mbc.ResourceAttributes.EngineNamespace.MetricsExclude)
+		mb.resourceAttributeExcludeFilter["engine.namespace"] = strmatch.New(mbc.ResourceAttributes.EngineNamespace.MetricsExclude)
 	}
 
 	for _, op := range options {
