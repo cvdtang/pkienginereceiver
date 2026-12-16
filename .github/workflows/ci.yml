@@ -67,6 +67,13 @@ jobs:
         if: steps.filter.outputs.src == 'true'
         run: just test-short
 
+      - name: Log in to Docker Hub
+        if: steps.filter.outputs.integration == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Integration tests
         if: steps.filter.outputs.integration == 'true'
         run: just test-long

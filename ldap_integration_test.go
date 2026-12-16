@@ -41,11 +41,9 @@ func startLDAPContainer(t *testing.T, ctx context.Context) (*ldapContainer, erro
 	t.Helper()
 
 	req := testcontainers.ContainerRequest{
-		FromDockerfile: testcontainers.FromDockerfile{
-			Context:    "test/ldap",
-			Dockerfile: "Dockerfile",
-			KeepImage:  true,
-		},
+		Context:      "test/ldap",
+		Dockerfile:   "Dockerfile",
+		KeepImage:    true,
 		ExposedPorts: []string{"389/tcp"},
 		// Require an anonymous bind to succeed before seeding.
 		WaitingFor: wait.ForAll(
