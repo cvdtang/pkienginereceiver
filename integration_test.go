@@ -755,26 +755,24 @@ func setupK8sAuthResources(t *testing.T, ctx context.Context, k8s *kubernetes.Cl
 
 	// Create ServiceAccount
 	_, err := k8s.CoreV1().ServiceAccounts(ns).Create(ctx, &corev1.ServiceAccount{
-		ObjectMeta: metav1.ObjectMeta{Name: saName},
+		Name: saName,
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	// Create RoleBinding
 	_, err = k8s.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: "otel-collector-vault-auth-delegator"},
-		Subjects:   []rbacv1.Subject{{Kind: "ServiceAccount", Name: saName, Namespace: ns}},
-		RoleRef:    rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: "system:auth-delegator"},
+		Name:     "otel-collector-vault-auth-delegator",
+		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: saName, Namespace: ns}},
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: "system:auth-delegator"},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	// Create Secret
 	secretName := "otel-collector-token"
 	_, err = k8s.CoreV1().Secrets(ns).Create(ctx, &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        secretName,
-			Annotations: map[string]string{"kubernetes.io/service-account.name": saName},
-		},
-		Type: corev1.SecretTypeServiceAccountToken,
+		Name:        secretName,
+		Annotations: map[string]string{"kubernetes.io/service-account.name": saName},
+		Type:        corev1.SecretTypeServiceAccountToken,
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
@@ -807,9 +805,7 @@ func createTokenBoundReferencePod(t *testing.T, ctx context.Context, k8s *kubern
 	t.Helper()
 
 	pod, err := k8s.CoreV1().Pods(ns).Create(ctx, &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "token-bound-ref",
-		},
+		Name: "token-bound-ref",
 		Spec: corev1.PodSpec{
 			ServiceAccountName: serviceAccountName,
 			NodeName:           "unscheduled",
