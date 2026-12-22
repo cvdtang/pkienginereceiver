@@ -69,7 +69,7 @@ const (
 	// renovate: datasource=docker depName=rancher/k3s
 	k3sImage = "rancher/k3s:v1.37.4-k3s1"
 	// renovate: datasource=docker depName=hashicorp/vault
-	vaultVersion = "2.2.2"
+	vaultVersion = "2.2.3"
 	// renovate: datasource=docker depName=openbao/openbao
 	openBaoVersion        = "2.7.4"
 	kubernetesAPIAudience = "https://kubernetes.default.svc"
