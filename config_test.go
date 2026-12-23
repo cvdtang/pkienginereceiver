@@ -178,7 +178,7 @@ func TestConfig_Validate(t *testing.T) {
 			errorExpected: "kubernetes auth no role specified",
 		},
 		{
-			name: "kubernetes role only, the token is read from the in-cluster path",
+			name: "kubernetes role only",
 			c: func() *config {
 				cfg := validConfig()
 				cfg.Auth.AuthType = authTypeKubernetes
