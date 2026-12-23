@@ -184,14 +184,17 @@ func (t crlTask) emit(mb *metadata.MetricsBuilder, logger *zap.Logger, metrics c
 		metrics.issuerCommonName,
 	)
 
-	mb.RecordPkiengineCrlX509NextUpdateDataPoint(
-		metrics.ts,
-		minutesUntil(now, metrics.nextUpdate),
-		t.uri,
-		t.role,
-		t.kind,
-		metrics.issuerCommonName,
-	)
+	// nextUpdate is optional.
+	if !metrics.nextUpdate.IsZero() {
+		mb.RecordPkiengineCrlX509NextUpdateDataPoint(
+			metrics.ts,
+			minutesUntil(now, metrics.nextUpdate),
+			t.uri,
+			t.role,
+			t.kind,
+			metrics.issuerCommonName,
+		)
+	}
 
 	// The total includes entries with reason `removeFromCRL`.
 	mb.RecordPkiengineCrlX509RevokedCertificatesDataPoint(

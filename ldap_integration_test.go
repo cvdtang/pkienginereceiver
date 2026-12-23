@@ -231,8 +231,14 @@ func TestLDAPIntegrationTest(t *testing.T) {
 	})
 
 	hostPort := net.JoinHostPort(ldap.host, ldap.port)
-	timeout := 5 * time.Second
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
+	// Fetches with a deadline as realCrlFetcher.fetch does.
+	fetchLDAP := func(uri string) (int64, []byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		return fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri)
+	}
 
 	t.Run("failure_no_entry", func(t *testing.T) {
 		t.Parallel()
@@ -243,7 +249,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// anonymous reads.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?sub?(objectClass=no-such-class)", hostPort)
 
-		fetchable, data, err := fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
+		fetchable, data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no entry found for DN: CN=Test CA,dc=example,dc=org")
@@ -259,7 +265,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// failed" path that mocks can only fake.
 		uri := fmt.Sprintf("ldap://%s/CN=Missing,dc=example,dc=org?certificateRevocationList", hostPort)
 
-		fetchable, data, err := fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
+		fetchable, data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "ldap search failed:")
@@ -273,7 +279,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 		uri := fmt.Sprintf("ldap://%s/CN=No CRL,dc=example,dc=org?certificateRevocationList", hostPort)
 
-		fetchable, data, err := fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
+		fetchable, data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "attribute not found or is empty: certificateRevocationList;binary")
@@ -359,7 +365,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// one-level search to its single child for a deterministic result.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?one?(cn=Child CA)", hostPort)
 
-		fetchable, data, err := fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
+		fetchable, data, err := fetchLDAP(uri)
 
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), fetchable)
@@ -379,7 +385,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// child for a deterministic result.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?sub?(cn=Child CA)", hostPort)
 
-		fetchable, data, err := fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
+		fetchable, data, err := fetchLDAP(uri)
 
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), fetchable)

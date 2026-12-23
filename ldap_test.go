@@ -1,7 +1,9 @@
 package pkienginereceiver
 
 import (
+	"context"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -210,7 +212,6 @@ func Test_fetchCrlLdap_Success(t *testing.T) {
 
 	testCRL := []byte("fake_crl_data_123")
 	testURI := "ldap://127.0.0.1/CN=Root CA?certificaterevocationlist"
-	timeout := time.Second
 
 	mockConn := newMockldapConn(t)
 	mockDialer := newMockldapDialer(t)
@@ -231,12 +232,12 @@ func Test_fetchCrlLdap_Success(t *testing.T) {
 		Once()
 
 	expectedAddr := "ldap://127.0.0.1"
-	mockDialer.On("Dial", expectedAddr, timeout).
+	mockDialer.On("Dial", mock.Anything, expectedAddr).
 		Return(mockConn, nil).
 		Once()
 
 	fetcher := &realCrlFetcher{}
-	fetchable, data, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI, timeout)
+	fetchable, data, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI)
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), fetchable, "fetchable should be 1 on success")
@@ -251,12 +252,12 @@ func Test_fetchCrlLdap_Dial_Error(t *testing.T) {
 	mockDialer := newMockldapDialer(t)
 
 	dialErr := errors.New("network timeout")
-	mockDialer.On("Dial", mock.AnythingOfType("string"), mock.AnythingOfType("time.Duration")).
+	mockDialer.On("Dial", mock.Anything, mock.AnythingOfType("string")).
 		Return(nil, dialErr).
 		Once()
 
 	fetcher := &realCrlFetcher{}
-	fetchable, _, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI, time.Second)
+	fetchable, _, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI)
 
 	require.Error(t, err, "expected an error from failed dial")
 	require.ErrorContains(t, err, "failed connecting to ldap server:")
@@ -269,7 +270,6 @@ func Test_fetchLDAP_Search_Scenarios(t *testing.T) {
 	const (
 		testURI      = "ldap://127.0.0.1/CN=Root CA?certificaterevocationlist"
 		expectedAddr = "ldap://127.0.0.1"
-		timeout      = time.Second
 		expectedAttr = "certificaterevocationlist;binary"
 	)
 
@@ -323,15 +323,75 @@ func Test_fetchLDAP_Search_Scenarios(t *testing.T) {
 			tt.setupSearchMock(mockConn)
 			mockConn.On("Close").Return(nil).Once()
 
-			mockDialer.On("Dial", expectedAddr, timeout).Return(mockConn, nil).Once()
+			mockDialer.On("Dial", mock.Anything, expectedAddr).Return(mockConn, nil).Once()
 
 			fetcher := &realCrlFetcher{}
-			fetchable, data, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI, timeout)
+			fetchable, data, err := fetcher.fetchLDAP(t.Context(), mockDialer, testURI)
 
 			require.Error(t, err)
 			require.ErrorContains(t, err, tt.wantErrContains)
 			assert.Equal(t, int64(0), fetchable)
 			assert.Nil(t, data)
+		})
+	}
+}
+
+// Ensures an LDAP fetch from a server that never answers ends at the timeout or when the scrape is cancelled.
+func TestFetchLDAPUnresponsiveServer(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		scheme      string
+		timeout     time.Duration
+		cancelAfter time.Duration
+	}{
+		{
+			name:        "search, scrape cancelled",
+			scheme:      ldapScheme,
+			timeout:     time.Minute,
+			cancelAfter: 200 * time.Millisecond,
+		},
+		{
+			name:    "handshake, timeout",
+			scheme:  ldapsScheme,
+			timeout: 200 * time.Millisecond,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// A listener that never accepts completes the TCP connect and never answers.
+			var lc net.ListenConfig
+			listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = listener.Close() })
+
+			uri := tt.scheme + "://" + listener.Addr().String() + "/CN=Test CA,dc=example,dc=org?certificateRevocationList"
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tt.cancelAfter > 0 {
+				time.AfterFunc(tt.cancelAfter, cancel)
+			}
+
+			done := make(chan error, 1)
+			go func() {
+				_, err := (&realCrlFetcher{}).fetch(ctx, uri, tt.timeout, "", time.Time{})
+				done <- err
+			}()
+
+			select {
+			case err := <-done:
+				if tt.cancelAfter > 0 {
+					require.ErrorIs(t, err, context.Canceled)
+				} else {
+					assert.True(t, isRetryableFetchError(err), "a timed out attempt should be retryable: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the LDAP fetch is still blocked")
+			}
 		})
 	}
 }

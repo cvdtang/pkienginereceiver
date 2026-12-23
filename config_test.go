@@ -14,6 +14,9 @@ func TestConfig_Validate(t *testing.T) {
 		return &config{
 			Address:    "http://127.0.0.1:8200",
 			MatchRegex: ".*",
+			Crl: crlConfig{
+				Timeout: time.Second,
+			},
 			Auth: authConfig{
 				AuthType: authTypeToken,
 				AuthToken: authToken{
@@ -102,7 +105,17 @@ func TestConfig_Validate(t *testing.T) {
 
 				return cfg
 			}(),
-			errorExpected: "crl timeout must be greater than or equal to 0",
+			errorExpected: "crl timeout must be greater than 0",
+		},
+		{
+			name: "zero crl timeout",
+			c: func() *config {
+				cfg := validConfig()
+				cfg.Crl.Timeout = 0
+
+				return cfg
+			}(),
+			errorExpected: "crl timeout must be greater than 0",
 		},
 		{
 			name: "negative concurrency limit",

@@ -1,7 +1,9 @@
 package pkienginereceiver
 
 import (
+	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"math"
@@ -114,7 +116,7 @@ type ldapConn interface {
 }
 
 type ldapDialer interface {
-	Dial(addr string, timeout time.Duration) (ldapConn, error)
+	Dial(ctx context.Context, addr string) (ldapConn, error)
 }
 
 var _ ldapConn = (*realLdapConn)(nil)
@@ -136,11 +138,28 @@ var _ ldapDialer = (*realLdapDialer)(nil)
 type realLdapDialer struct{}
 
 // Opens an LDAP connection.
-func (d *realLdapDialer) Dial(addr string, timeout time.Duration) (ldapConn, error) {
-	conn, err := ldap.DialURL(addr, ldap.DialWithDialer(&net.Dialer{Timeout: timeout}))
+// Dialed here because go-ldap cannot dial with a context.
+func (d *realLdapDialer) Dial(ctx context.Context, addr string) (ldapConn, error) {
+	u, err := url.Parse(addr)
 	if err != nil {
 		return nil, err
 	}
+
+	var netConn net.Conn
+	isTLS := u.Scheme == ldapsScheme
+	if isTLS {
+		hostPort := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), ldap.DefaultLdapsPort))
+		netConn, err = (&tls.Dialer{}).DialContext(ctx, "tcp", hostPort)
+	} else {
+		hostPort := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), ldap.DefaultLdapPort))
+		netConn, err = (&net.Dialer{}).DialContext(ctx, "tcp", hostPort)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	conn := ldap.NewConn(netConn, isTLS)
+	conn.Start()
 
 	return &realLdapConn{conn: conn}, nil
 }
@@ -216,30 +235,29 @@ func prepareLdapParams(uri string) (*ldapParams, error) {
 }
 
 // Fetches CRL bytes from an LDAP endpoint.
-func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri string, timeout time.Duration) (int64, []byte, error) {
+func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri string) (int64, []byte, error) {
 	var fetchable int64 = 0
 	params, err := prepareLdapParams(uri)
 	if err != nil {
 		return fetchable, nil, newPermanentFetchError(fmt.Errorf("failed to parse ldap uri: %w", err))
 	}
 
-	// Total timeout is split over dial+search
-	start := time.Now()
-
 	// Dial the LDAP server
-	conn, err := dialer.Dial(params.host, timeout)
+	conn, err := dialer.Dial(ctx, params.host)
 	if err != nil {
 		return fetchable, nil, newRetryableFetchError(fmt.Errorf("failed connecting to ldap server: %w", err))
 	}
 	defer conn.Close() //nolint:errcheck
 
-	if err := ctx.Err(); err != nil {
-		return fetchable, nil, err
-	}
+	// Closing the connection is the only way to end a search early.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
-	elapsed := time.Since(start)
-	remaining := timeout - elapsed
-	secondsLeft := int(math.Ceil(math.Max(0, remaining.Seconds())))
+	// Server-side time limit in whole seconds.
+	var secondsLeft int
+	if deadline, ok := ctx.Deadline(); ok {
+		secondsLeft = int(math.Ceil(max(0, time.Until(deadline).Seconds())))
+	}
 
 	searchRequest := ldap.NewSearchRequest(
 		params.dn,

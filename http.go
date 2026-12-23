@@ -3,7 +3,6 @@ package pkienginereceiver
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,14 +52,11 @@ func parseLastModifiedHeader(headers http.Header, allowDateFallback bool) time.T
 }
 
 // Fetches CRL data over HTTP with conditional revalidation headers.
-func (f *realCrlFetcher) fetchHTTP(ctx context.Context, uri string, timeout time.Duration, previousETag string, previousLastModified time.Time) (fetchResult, error) {
+func (f *realCrlFetcher) fetchHTTP(ctx context.Context, uri string, previousETag string, previousLastModified time.Time) (fetchResult, error) {
 	res := fetchResult{}
 	res.Fetchable = 0
 
-	derivedCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(derivedCtx, http.MethodGet, uri, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, nil)
 	if err != nil {
 		return res, newPermanentFetchError(fmt.Errorf("failed to create http request: %w", err))
 	}
@@ -74,10 +70,6 @@ func (f *realCrlFetcher) fetchHTTP(ctx context.Context, uri string, timeout time
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return res, err
-		}
-
 		return res, newRetryableFetchError(fmt.Errorf("failed to fetch crl: %w", err))
 	}
 	defer resp.Body.Close() //nolint:errcheck

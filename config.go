@@ -114,8 +114,8 @@ func (c *config) validate() error {
 	if c.Crl.RetryInterval < 0 {
 		return fmt.Errorf("crl retry interval must be greater than or equal to 0")
 	}
-	if c.Crl.Timeout < 0 {
-		return fmt.Errorf("crl timeout must be greater than or equal to 0")
+	if c.Crl.Timeout <= 0 {
+		return fmt.Errorf("crl timeout must be greater than 0")
 	}
 
 	return nil

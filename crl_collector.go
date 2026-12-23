@@ -195,7 +195,7 @@ func (c *crlCollector) fetchWithRetries(ctx context.Context, logger *zap.Logger,
 		}
 
 		lastAttempt := attempt == maxAttempts-1
-		if lastAttempt || !shouldRetryFetchError(err) {
+		if lastAttempt || ctx.Err() != nil || !isRetryableFetchError(err) {
 			return res, err
 		}
 
@@ -214,14 +214,6 @@ func (c *crlCollector) fetchWithRetries(ctx context.Context, logger *zap.Logger,
 	}
 
 	return fetchResult{}, fmt.Errorf("unexpected retry loop state")
-}
-
-func shouldRetryFetchError(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return false
-	}
-
-	return isRetryableFetchError(err)
 }
 
 // Marks the CRLs referenced in this scrape and drops cached CRLs that were not referenced recently,
