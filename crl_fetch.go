@@ -69,24 +69,34 @@ type realCrlFetcher struct {
 	client *http.Client
 }
 
-// Routes CRL fetching to the protocol-specific fetcher.
+// Runs one fetch attempt of at most timeout with the protocol-specific fetcher.
 func (f *realCrlFetcher) fetch(ctx context.Context, uri string, timeout time.Duration, previousETag string, previousLastModified time.Time) (fetchResult, error) {
 	u, err := url.Parse(uri)
 	if err != nil {
 		return fetchResult{}, newPermanentFetchError(fmt.Errorf("%w: %w", errCrlParseUri, err))
 	}
 
+	attemptCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	var res fetchResult
 	switch u.Scheme {
 	case httpScheme, httpsScheme:
-		return f.fetchHTTP(ctx, uri, timeout, previousETag, previousLastModified)
+		res, err = f.fetchHTTP(attemptCtx, uri, previousETag, previousLastModified)
 	case ldapScheme, ldapsScheme:
-		fetchable, data, err := f.fetchLDAP(ctx, &realLdapDialer{}, uri, timeout)
-
-		return fetchResult{
-			Fetchable: fetchable,
-			Data:      data,
-		}, err
+		res.Fetchable, res.Data, err = f.fetchLDAP(attemptCtx, &realLdapDialer{}, uri)
 	default:
 		return fetchResult{}, newPermanentFetchError(fmt.Errorf("%w: %s", errCrlUnsupportedProtocol, u.Scheme))
 	}
+
+	if isRetryableFetchError(err) {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return res, ctxErr
+		}
+		if attemptCtx.Err() != nil {
+			return res, newRetryableFetchError(fmt.Errorf("timed out after %s: %w", timeout, err))
+		}
+	}
+
+	return res, err
 }

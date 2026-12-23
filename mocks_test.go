@@ -1062,8 +1062,8 @@ func (_m *mockldapDialer) EXPECT() *mockldapDialer_Expecter {
 }
 
 // Dial provides a mock function for the type mockldapDialer
-func (_mock *mockldapDialer) Dial(addr string, timeout time.Duration) (ldapConn, error) {
-	ret := _mock.Called(addr, timeout)
+func (_mock *mockldapDialer) Dial(ctx context.Context, addr string) (ldapConn, error) {
+	ret := _mock.Called(ctx, addr)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Dial")
@@ -1071,18 +1071,18 @@ func (_mock *mockldapDialer) Dial(addr string, timeout time.Duration) (ldapConn,
 
 	var r0 ldapConn
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, time.Duration) (ldapConn, error)); ok {
-		return returnFunc(addr, timeout)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (ldapConn, error)); ok {
+		return returnFunc(ctx, addr)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, time.Duration) ldapConn); ok {
-		r0 = returnFunc(addr, timeout)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ldapConn); ok {
+		r0 = returnFunc(ctx, addr)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(ldapConn)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(string, time.Duration) error); ok {
-		r1 = returnFunc(addr, timeout)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, addr)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1095,21 +1095,21 @@ type mockldapDialer_Dial_Call struct {
 }
 
 // Dial is a helper method to define mock.On call
+//   - ctx context.Context
 //   - addr string
-//   - timeout time.Duration
-func (_e *mockldapDialer_Expecter) Dial(addr any, timeout any) *mockldapDialer_Dial_Call {
-	return &mockldapDialer_Dial_Call{Call: _e.mock.On("Dial", addr, timeout)}
+func (_e *mockldapDialer_Expecter) Dial(ctx any, addr any) *mockldapDialer_Dial_Call {
+	return &mockldapDialer_Dial_Call{Call: _e.mock.On("Dial", ctx, addr)}
 }
 
-func (_c *mockldapDialer_Dial_Call) Run(run func(addr string, timeout time.Duration)) *mockldapDialer_Dial_Call {
+func (_c *mockldapDialer_Dial_Call) Run(run func(ctx context.Context, addr string)) *mockldapDialer_Dial_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 string
+		var arg0 context.Context
 		if args[0] != nil {
-			arg0 = args[0].(string)
+			arg0 = args[0].(context.Context)
 		}
-		var arg1 time.Duration
+		var arg1 string
 		if args[1] != nil {
-			arg1 = args[1].(time.Duration)
+			arg1 = args[1].(string)
 		}
 		run(
 			arg0,
@@ -1124,7 +1124,7 @@ func (_c *mockldapDialer_Dial_Call) Return(ldapConnMoqParam ldapConn, err error)
 	return _c
 }
 
-func (_c *mockldapDialer_Dial_Call) RunAndReturn(run func(addr string, timeout time.Duration) (ldapConn, error)) *mockldapDialer_Dial_Call {
+func (_c *mockldapDialer_Dial_Call) RunAndReturn(run func(ctx context.Context, addr string) (ldapConn, error)) *mockldapDialer_Dial_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -596,3 +596,30 @@ func TestCRLCollectorEmitsUncollectedSeries(t *testing.T) {
 	assert.Equal(t, crlProcessingStatusFetchFailed, dp.IntValue())
 	assert.Equal(t, testCrlURI, requireAttr(t, dp.Attributes(), "crl.uri").Str())
 }
+
+// Ensures a CRL fetch that timed out is retried while the scrape is still running.
+func TestCRLCollectorRetriesFetchTimeout(t *testing.T) {
+	t.Parallel()
+
+	data, _ := createTestCrlData(t)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			<-r.Context().Done()
+
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	defer server.Close()
+
+	env := newHTTPTestCRLEnv(t)
+	env.cfg.Timeout = 500 * time.Millisecond
+	env.cfg.Retries = 1
+	env.cfg.RetryInterval = time.Millisecond
+
+	metrics := env.get(env.scrape(), server.URL)
+
+	assert.Equal(t, crlProcessingStatusSuccess, metrics.processingStatus, "fetch error: %v", metrics.err)
+	assert.EqualValues(t, 2, requests.Load())
+}

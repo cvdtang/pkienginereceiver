@@ -248,6 +248,27 @@ func TestCRL_Emit(t *testing.T) {
 			},
 		},
 		{
+			name: "Success without nextUpdate - next_update omitted",
+			setupMetrics: func(m *crlMetrics) {
+				m.processingStatus = crlProcessingStatusSuccess
+				m.thisUpdate = time.Now().Add(-10 * time.Minute)
+			},
+			expectedMetrics: map[string]func(*testing.T, int64){
+				"pkiengine.crl.processing_status": func(t *testing.T, v int64) {
+					t.Helper()
+					assert.Equal(t, crlProcessingStatusSuccess, v)
+				},
+				"pkiengine.crl.x509.this_update": func(t *testing.T, v int64) {
+					t.Helper()
+					assert.Negative(t, v)
+				},
+				"pkiengine.crl.x509.revoked_certificates": func(t *testing.T, v int64) {
+					t.Helper()
+					assert.Zero(t, v)
+				},
+			},
+		},
+		{
 			name: "Fetch Failure - Only processing status reported",
 			setupMetrics: func(m *crlMetrics) {
 				m.processingStatus = crlProcessingStatusFetchFailed
@@ -297,7 +318,9 @@ func TestCRL_Emit(t *testing.T) {
 				metric := metricSlice.At(i)
 				name := metric.Name()
 
-				assert.Contains(t, tt.expectedMetrics, name, "unexpected metric reported: %q", name)
+				if !assert.Contains(t, tt.expectedMetrics, name, "unexpected metric reported: %q", name) {
+					continue
+				}
 
 				dp := metric.Gauge().DataPoints().At(0)
 				assert.GreaterOrEqual(t, dp.Timestamp().AsTime(), startTime)

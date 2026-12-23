@@ -60,7 +60,7 @@ func TestFetchHTTP(t *testing.T) {
 			defer server.Close()
 
 			fetcher := &realCrlFetcher{client: http.DefaultClient}
-			res, err := fetcher.fetchHTTP(ctx, server.URL, time.Second, "", time.Time{})
+			res, err := fetcher.fetchHTTP(ctx, server.URL, "", time.Time{})
 
 			if tt.expectErr {
 				assert.Error(t, err)
@@ -85,7 +85,7 @@ func TestFetchHTTP_ConnectionClosed(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	_, err := fetcher.fetchHTTP(t.Context(), server.URL, time.Second, "", time.Time{})
+	_, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 	assert.ErrorContains(t, err, "EOF", "expected error due to closed connection")
 }
@@ -104,7 +104,7 @@ func TestFetchHTTP_Headers(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, expectedETag, expectedLastModified)
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, expectedETag, expectedLastModified)
 
 	require.ErrorIs(t, err, errNotModified)
 	assert.Equal(t, int64(1), res.Fetchable)
@@ -124,7 +124,7 @@ func TestFetchHTTP_Headers_NotModifiedResponseMetadata(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, `"old-etag"`, time.Date(2025, 1, 1, 1, 0, 0, 0, time.UTC))
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, `"old-etag"`, time.Date(2025, 1, 1, 1, 0, 0, 0, time.UTC))
 
 	require.ErrorIs(t, err, errNotModified)
 	assert.Equal(t, int64(1), res.Fetchable)
@@ -144,7 +144,7 @@ func TestFetchHTTP_Headers_WithoutKnownLastModified(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, "", time.Time{})
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), res.Fetchable)
@@ -194,7 +194,7 @@ func TestFetchHTTP_ResponseMetadata(t *testing.T) {
 			defer server.Close()
 
 			fetcher := &realCrlFetcher{client: http.DefaultClient}
-			res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, "", time.Time{})
+			res, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedETag, res.ETag)
@@ -216,7 +216,7 @@ func TestFetchHTTP_ResponseMetadata_LastModifiedOnly(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, "", time.Time{})
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 	require.NoError(t, err)
 	assert.Empty(t, res.ETag, "ETag should be empty when missing")
@@ -233,10 +233,11 @@ func TestFetchHTTP_Timeout(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	// Timeout 0 -> context timeout 0 -> immediate
-	_, err := fetcher.fetchHTTP(t.Context(), server.URL, 0, "", time.Time{})
+	_, err := fetcher.fetch(t.Context(), server.URL, 50*time.Millisecond, "", time.Time{})
 	require.Error(t, err)
+	require.ErrorContains(t, err, "timed out after 50ms")
 	require.ErrorContains(t, err, "context deadline exceeded")
+	assert.True(t, isRetryableFetchError(err), "a timed out attempt should be retryable")
 }
 
 func TestFetchHTTP_MalformedLastModified(t *testing.T) {
@@ -252,7 +253,7 @@ func TestFetchHTTP_MalformedLastModified(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, "", time.Time{})
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 	require.NoError(t, err)
 	assert.True(t, res.LastModified.Equal(expectedDate), "Should fallback to Date if Last-Modified is malformed")
@@ -269,7 +270,7 @@ func TestFetchHTTP_MissingValidators(t *testing.T) {
 	defer server.Close()
 
 	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	res, err := fetcher.fetchHTTP(t.Context(), server.URL, 10*time.Second, "", time.Time{})
+	res, err := fetcher.fetchHTTP(t.Context(), server.URL, "", time.Time{})
 
 	require.NoError(t, err)
 	assert.True(t, res.LastModified.IsZero(), "Should remain zero without Last-Modified and Date")
