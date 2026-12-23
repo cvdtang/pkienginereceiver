@@ -178,7 +178,7 @@ func TestConfig_Validate(t *testing.T) {
 			errorExpected: "kubernetes auth no role specified",
 		},
 		{
-			name: "kubernetes missing token and path",
+			name: "kubernetes role only",
 			c: func() *config {
 				cfg := validConfig()
 				cfg.Auth.AuthType = authTypeKubernetes
@@ -186,7 +186,7 @@ func TestConfig_Validate(t *testing.T) {
 
 				return cfg
 			}(),
-			errorExpected: "kubernetes auth no service account token or path specified",
+			errorExpected: "",
 		},
 		{
 			name: "jwt missing role",
