@@ -216,6 +216,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 	crlDER, _ := createTestCrlData(t)
 	childCRLDER := createTestCrlForIssuer(t, "Child CA")
+	plusCRLDER := createTestCrlForIssuer(t, "A+B CA")
 	seedLDAPEntries(t, ctx, ldap, []ldapSeedEntry{
 		{dn: "CN=Test CA,dc=example,dc=org", cn: "Test CA", crlDER: crlDER},
 		// Child of Test CA so one/sub scope searches have a reachable, deeper
@@ -224,6 +225,8 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// Its CRL has a distinct issuer so scope tests can prove WHICH entry
 		// was returned rather than just that some CRL came back.
 		{dn: "CN=Child CA,CN=Test CA,dc=example,dc=org", cn: "Child CA", crlDER: childCRLDER},
+		// A plus sign is escaped in a DN and not in a filter.
+		{dn: `CN=A\+B CA,CN=Test CA,dc=example,dc=org`, cn: "A+B CA", crlDER: plusCRLDER},
 		{dn: "CN=No CRL,dc=example,dc=org", cn: "No CRL", crlDER: nil},
 		// Serves bytes that pass slapd's CertificateList syntax check but fail
 		// Go's x509.ParseRevocationList.
@@ -286,6 +289,52 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		assert.Equal(t, int64(0), fetchable)
 		assert.Nil(t, data)
 	})
+
+	// URI forms that RFC 4516 allows.
+	uriForms := []struct {
+		name  string
+		query string
+		want  []byte
+	}{
+		{
+			name:  "attribute_by_oid",
+			query: "2.5.4.39",
+			want:  crlDER,
+		},
+		{
+			name:  "attribute_name_case_insensitive",
+			query: "CERTIFICATEREVOCATIONLIST;BINARY",
+			want:  crlDER,
+		},
+		{
+			name:  "attribute_percent_encoded",
+			query: "certificateRevocationList%3Bbinary",
+			want:  crlDER,
+		},
+		{
+			name:  "filter_plus_sign",
+			query: "certificateRevocationList?one?(cn=A+B CA)",
+			want:  plusCRLDER,
+		},
+		{
+			name:  "scope_case_insensitive",
+			query: "certificateRevocationList?BASE",
+			want:  crlDER,
+		},
+	}
+	for _, tt := range uriForms {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?%s", hostPort, tt.query)
+
+			fetchable, data, err := fetchLDAP(uri)
+
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), fetchable)
+			assert.Equal(t, tt.want, data)
+		})
+	}
 
 	t.Run("collect_emits_fetch_failed_metric", func(t *testing.T) {
 		t.Parallel()
