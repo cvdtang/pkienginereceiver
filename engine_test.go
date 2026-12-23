@@ -128,7 +128,7 @@ func TestVaultReadURLConfiguration(t *testing.T) {
 	}, urlCfg)
 }
 
-// Ensures listIssuers issues a LIST request with list=true and returns the issuer keys.
+// Ensures listIssuers issues a LIST request with list=true and returns the issuers with their serials.
 func TestVaultListIssuers(t *testing.T) {
 	t.Parallel()
 
@@ -136,15 +136,22 @@ func TestVaultListIssuers(t *testing.T) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		assert.Equal(t, "/v1/pki/issuers", r.URL.Path)
 		assert.Equal(t, "true", r.URL.Query().Get("list"))
-		vaultJSONResponse(w, `{"data":{"keys":["issuer-1","issuer-2"]}}`)
+		vaultJSONResponse(w, `{"data":{"keys":["issuer-1","issuer-2"],"key_info":{"issuer-1":{"issuer_name":"root","serial_number":"30:39"}}}}`)
 	}))
 	defer server.Close()
 
 	v := newTestVault(t, server.URL)
-	issuerIDs, err := v.listIssuers(t.Context(), "pki/")
+	issuers, err := v.listIssuers(t.Context(), "pki/")
 	require.NoError(t, err)
-	require.NotNil(t, issuerIDs)
-	assert.Equal(t, []string{"issuer-1", "issuer-2"}, issuerIDs)
+	assert.Equal(t, []issuerRef{
+		{
+			id:     "issuer-1",
+			serial: "30:39",
+		},
+		{
+			id: "issuer-2",
+		},
+	}, issuers)
 }
 
 // Ensures readIssuer decodes all issuer fields.

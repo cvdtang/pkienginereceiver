@@ -70,7 +70,7 @@ func TestReadMountURLConfig(t *testing.T) {
 			mockSecretStore.On("readClusterConfiguration", ctx, testMountPath).Return(newTestClusterConfigData("", ""), nil)
 			mockSecretStore.On("readURLConfiguration", ctx, testMountPath).Return(tt.data, tt.err)
 			mockSecretStore.On("listCertificates", ctx, testMountPath).Return([]string{}, nil).Maybe()
-			mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]string{}, nil).Maybe()
+			mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil).Maybe()
 
 			result, err := readMount(ctx, mockSecretStore, testMountPath, testMountOptions)
 			if tt.wantErr != "" {

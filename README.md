@@ -100,7 +100,7 @@ receivers:
 - `initial_delay` *(string)*: (default = `0s`) Initial start delay for the scraper.
 - `timeout` *(string)*: Optional value used to set scraper's context deadline.
 - `namespace` *(string)*: (default = `""`) Secret store namespace path.
-- `match_regex` *(string)*: (default = `".*"`) Regular expression in [RE2 syntax](https://github.com/google/re2/wiki/Syntax) of allowed mount paths, e.g. `pki/v1/ica/v\d`.
+- `match_regex` *(string)*: (default = `".*"`) Regular expression in [RE2 syntax](https://github.com/google/re2/wiki/Syntax), matched against mount paths including their trailing slash, e.g. `^pki/v1/ica/v\d/$`.
 - `concurrency_limit` *(int)*: Maximum number of concurrent tasks, such as reading an issuer or fetching and parsing a CRL. Defaults to the number of CPU cores determined by GOMAXPROCS.
 
 ### Leaf certificates

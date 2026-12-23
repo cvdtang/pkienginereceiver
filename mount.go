@@ -13,6 +13,7 @@ type mountResult struct {
 	clusterConfig      clusterConfig
 	crlURLs            crlURLs
 	issuerIDs          []string
+	issuerSerials      []string
 	certificateSerials []string
 
 	ts pcommon.Timestamp
@@ -90,9 +91,16 @@ func readMount(ctx context.Context, store secretStore, path string, opts mountOp
 	}
 	result.ts = pcommon.NewTimestampFromTime(time.Now())
 
-	result.issuerIDs, err = store.listIssuers(ctx, path)
+	issuers, err := store.listIssuers(ctx, path)
 	if err != nil {
 		return mountResult{}, fmt.Errorf("failed listing issuers: %w", err)
+	}
+	result.issuerIDs = make([]string, 0, len(issuers))
+	for _, issuer := range issuers {
+		result.issuerIDs = append(result.issuerIDs, issuer.id)
+		if issuer.serial != "" {
+			result.issuerSerials = append(result.issuerSerials, issuer.serial)
+		}
 	}
 
 	return result, nil

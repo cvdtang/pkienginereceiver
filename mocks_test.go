@@ -488,23 +488,23 @@ func (_c *mocksecretStore_listCertificates_Call) RunAndReturn(run func(ctx conte
 }
 
 // listIssuers provides a mock function for the type mocksecretStore
-func (_mock *mocksecretStore) listIssuers(ctx context.Context, mount string) ([]string, error) {
+func (_mock *mocksecretStore) listIssuers(ctx context.Context, mount string) ([]issuerRef, error) {
 	ret := _mock.Called(ctx, mount)
 
 	if len(ret) == 0 {
 		panic("no return value specified for listIssuers")
 	}
 
-	var r0 []string
+	var r0 []issuerRef
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]issuerRef, error)); ok {
 		return returnFunc(ctx, mount)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []string); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []issuerRef); ok {
 		r0 = returnFunc(ctx, mount)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
+			r0 = ret.Get(0).([]issuerRef)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
@@ -545,12 +545,12 @@ func (_c *mocksecretStore_listIssuers_Call) Run(run func(ctx context.Context, mo
 	return _c
 }
 
-func (_c *mocksecretStore_listIssuers_Call) Return(strings []string, err error) *mocksecretStore_listIssuers_Call {
-	_c.Call.Return(strings, err)
+func (_c *mocksecretStore_listIssuers_Call) Return(issuerRefMoqParams []issuerRef, err error) *mocksecretStore_listIssuers_Call {
+	_c.Call.Return(issuerRefMoqParams, err)
 	return _c
 }
 
-func (_c *mocksecretStore_listIssuers_Call) RunAndReturn(run func(ctx context.Context, mount string) ([]string, error)) *mocksecretStore_listIssuers_Call {
+func (_c *mocksecretStore_listIssuers_Call) RunAndReturn(run func(ctx context.Context, mount string) ([]issuerRef, error)) *mocksecretStore_listIssuers_Call {
 	_c.Call.Return(run)
 	return _c
 }
