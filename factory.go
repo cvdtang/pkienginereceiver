@@ -46,8 +46,7 @@ func createDefaultConfig() component.Config {
 		Auth: authConfig{
 			AuthType: "token",
 			AuthAppRole: authAppRole{
-				MountPath:     "approle",
-				WrappingToken: false,
+				MountPath: "approle",
 			},
 			AuthKubernetes: authKubernetes{
 				MountPath: "kubernetes",

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	vaultapi "github.com/hashicorp/vault/api"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/pmetric"
@@ -22,6 +23,8 @@ type pkiEngineScraper struct {
 	settings  receiver.Settings
 	startTime pcommon.Timestamp
 
+	// Shared by all clients, so a replacement reuses the connections.
+	storeConfig *vaultapi.Config
 	storeMu     sync.Mutex
 	secretStore secretStore
 
@@ -36,8 +39,8 @@ type pkiEngineScraper struct {
 }
 
 func (s *pkiEngineScraper) start(ctx context.Context, _ component.Host) error {
-	// Get derived context that outlives the scrape job for token renewer.
-	s.renewCtx, s.renewCancel = context.WithCancel(ctx)
+	// The start context is only valid during startup.
+	s.renewCtx, s.renewCancel = context.WithCancel(context.WithoutCancel(ctx))
 
 	return nil
 }
@@ -50,11 +53,7 @@ func (s *pkiEngineScraper) shutdown(ctx context.Context) error {
 	}
 	s.renewWg.Wait()
 
-	s.storeMu.Lock()
-	defer s.storeMu.Unlock()
-	if s.secretStore != nil {
-		s.secretStore.closeIdleConnections()
-	}
+	s.storeConfig.HttpClient.CloseIdleConnections()
 
 	return nil
 }
@@ -66,6 +65,7 @@ func newPkiEngineScraper(cfg *config, settings receiver.Settings) *pkiEngineScra
 			zap.String("engine.namespace", cfg.Namespace),
 		),
 		cfg:         *cfg,
+		storeConfig: newVaultConfig(*cfg),
 		secretStore: nil,
 		settings:    settings,
 		startTime:   pcommon.NewTimestampFromTime(time.Now()),
@@ -89,7 +89,8 @@ func newPkiEngineScraper(cfg *config, settings receiver.Settings) *pkiEngineScra
 }
 
 // Lazily create the secret store client and starts token renewal.
-func (s *pkiEngineScraper) ensureSecretStore() (secretStore, error) {
+// Only the login is bound by ctx.
+func (s *pkiEngineScraper) ensureSecretStore(ctx context.Context) (secretStore, error) {
 	s.storeMu.Lock()
 	defer s.storeMu.Unlock()
 
@@ -97,7 +98,7 @@ func (s *pkiEngineScraper) ensureSecretStore() (secretStore, error) {
 		return s.secretStore, nil
 	}
 
-	vault, err := newVault(s.renewCtx, s.cfg, s.logger)
+	vault, err := newVault(ctx, s.storeConfig, s.cfg, s.logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}
@@ -130,7 +131,7 @@ func (s *pkiEngineScraper) scrape(ctx context.Context) (pmetric.Metrics, error) 
 		s.logger.Debug("scrape job finished", zap.Duration("duration", time.Since(start)))
 	}()
 
-	store, err := s.ensureSecretStore()
+	store, err := s.ensureSecretStore(ctx)
 	if err != nil {
 		return pmetric.NewMetrics(), err
 	}

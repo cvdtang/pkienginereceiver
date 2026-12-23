@@ -136,7 +136,6 @@ receivers:
 Docs: [OpenBao](https://openbao.org/docs/auth/approle/) | [Vault](https://developer.hashicorp.com/vault/docs/auth/approle)
 - `auth.approle.role_id` *(string)*: AppRole RoleID.
 - `auth.approle.secret_id` *(string)*: AppRole SecretID.
-- `auth.approle.wrapping_token` *(bool)*: (default = `false`) Use single-use token that prevents the underlying credential from being exposed in transit.
 - `auth.approle.mount_path` *(string)*: (default = `approle`) Mount path of the AppRole auth engine.
 
 ```yaml
@@ -153,7 +152,7 @@ receivers:
 Docs: [OpenBao](https://openbao.org/docs/auth/kubernetes/) | [Vault](https://developer.hashicorp.com/vault/docs/auth/kubernetes)
 
 - `auth.kubernetes.role_name` *(string)*: Name of the secret store role with Kubernetes service account bound to it.
-- `auth.kubernetes.service_account_token` *(string)*: Override Kubernetes service account JWT.
+- `auth.kubernetes.service_account_token` *(string)*: Kubernetes service account JWT.
 - `auth.kubernetes.service_account_token_path` *(string)*: Path where the Kubernetes service account token is mounted in the pod.
 - `auth.kubernetes.mount_path` *(string)*: (default = `kubernetes`) Mount path of the Kubernetes auth engine.
 

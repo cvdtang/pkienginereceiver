@@ -102,9 +102,6 @@ func (c *config) validate() error {
 		if c.Auth.AuthKubernetes.RoleName == "" {
 			return fmt.Errorf("kubernetes auth no role specified")
 		}
-		if c.Auth.AuthKubernetes.ServiceAccountToken == "" && c.Auth.AuthKubernetes.ServiceAccountTokenPath == "" {
-			return fmt.Errorf("kubernetes auth no service account token or path specified")
-		}
 	case authTypeJWT:
 		if c.Auth.AuthJWT.RoleName == "" {
 			return fmt.Errorf("jwt auth no role specified")

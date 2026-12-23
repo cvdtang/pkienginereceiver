@@ -84,19 +84,15 @@ func (cfg *authToken) authenticate(ctx context.Context, client *vaultapi.Client)
 }
 
 type authAppRole struct {
-	RoleID        string              `mapstructure:"role_id"`
-	SecretID      configopaque.String `mapstructure:"secret_id"`
-	WrappingToken bool                `mapstructure:"wrapping_token"`
-	MountPath     string              `mapstructure:"mount_path"`
+	RoleID    string              `mapstructure:"role_id"`
+	SecretID  configopaque.String `mapstructure:"secret_id"`
+	MountPath string              `mapstructure:"mount_path"`
 }
 
 func (cfg *authAppRole) authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error) {
 	secretID := &approle.SecretID{FromString: string(cfg.SecretID)}
 
 	var opts []approle.LoginOption
-	if cfg.WrappingToken {
-		opts = append(opts, approle.WithWrappingToken())
-	}
 	if cfg.MountPath != "" {
 		opts = append(opts, approle.WithMountPath(cfg.MountPath))
 	}
