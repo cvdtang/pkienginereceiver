@@ -74,12 +74,20 @@ func parseLdapUri(uri string) (*ldapURI, error) {
 	// Part 0: Attributes (comma-separated)
 	if len(parts) > 0 && parts[0] != "" {
 		attrs := strings.Split(parts[0], ",")
+		for i, attr := range attrs {
+			decoded, err := url.PathUnescape(attr)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode attribute: %w", err)
+			}
+			attrs[i] = decoded
+		}
 		result.Attributes = attrs
 	}
 
 	// Part 1: Scope (base, one, sub)
+	// Case-insensitive, as every ABNF string (RFC 5234 section 2.3).
 	if len(parts) > 1 && parts[1] != "" {
-		result.Scope = parts[1]
+		result.Scope = strings.ToLower(parts[1])
 	} else {
 		result.Scope = ldapScopeBase // Default per RFC
 	}
@@ -87,7 +95,8 @@ func parseLdapUri(uri string) (*ldapURI, error) {
 	// Part 2: Filter
 	if len(parts) > 2 && parts[2] != "" {
 		// Filters must be URL unescaped (e.g., %28 -> '(')
-		decodedFilter, err := url.QueryUnescape(parts[2])
+		// QueryUnescape would read a plus sign as a space.
+		decodedFilter, err := url.PathUnescape(parts[2])
 		if err != nil {
 			return nil, fmt.Errorf("failed to decode filter: %w", err)
 		}
@@ -148,11 +157,9 @@ func (d *realLdapDialer) Dial(ctx context.Context, addr string) (ldapConn, error
 	var netConn net.Conn
 	isTLS := u.Scheme == ldapsScheme
 	if isTLS {
-		hostPort := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), ldap.DefaultLdapsPort))
-		netConn, err = (&tls.Dialer{}).DialContext(ctx, "tcp", hostPort)
+		netConn, err = (&tls.Dialer{}).DialContext(ctx, "tcp", u.Host)
 	} else {
-		hostPort := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), ldap.DefaultLdapPort))
-		netConn, err = (&net.Dialer{}).DialContext(ctx, "tcp", hostPort)
+		netConn, err = (&net.Dialer{}).DialContext(ctx, "tcp", u.Host)
 	}
 	if err != nil {
 		return nil, err
@@ -195,7 +202,7 @@ func prepareLdapParams(uri string) (*ldapParams, error) {
 	//   requesting and returning values using attribute descriptions such as
 	//   "certificateRevocationList;binary".
 	attribute := parsed.Attributes[0]
-	if !strings.HasSuffix(attribute, ";binary") {
+	if !strings.HasSuffix(strings.ToLower(attribute), ";binary") {
 		attribute += ";binary"
 	}
 
@@ -206,12 +213,11 @@ func prepareLdapParams(uri string) (*ldapParams, error) {
 		filter = fmt.Sprintf("(%s)", filter)
 	}
 
-	var ldapHost string
-	if parsed.Port == "" {
-		ldapHost = fmt.Sprintf("%s://%s", parsed.Scheme, parsed.Host)
-	} else {
-		ldapHost = fmt.Sprintf("%s://%s:%s", parsed.Scheme, parsed.Host, parsed.Port)
+	defaultPort := ldap.DefaultLdapPort
+	if parsed.Scheme == ldapsScheme {
+		defaultPort = ldap.DefaultLdapsPort
 	}
+	ldapHost := fmt.Sprintf("%s://%s", parsed.Scheme, net.JoinHostPort(parsed.Host, cmp.Or(parsed.Port, defaultPort)))
 
 	var scope int
 	switch parsed.Scope {
@@ -282,7 +288,7 @@ func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri s
 	}
 
 	// Extract the CRL data
-	crlBytes := sr.Entries[0].GetRawAttributeValue(params.attribute)
+	crlBytes := ldapAttributeValue(sr.Entries[0], params.attribute)
 	if len(crlBytes) == 0 {
 		return fetchable, nil, newPermanentFetchError(fmt.Errorf("attribute not found or is empty: %s", params.attribute))
 	}
@@ -290,4 +296,17 @@ func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri s
 	fetchable = 1
 
 	return fetchable, crlBytes, nil
+}
+
+// Returns the value of the requested attribute,
+// which the server may return under another name.
+func ldapAttributeValue(entry *ldap.Entry, attribute string) []byte {
+	if value := entry.GetEqualFoldRawAttributeValue(attribute); len(value) > 0 {
+		return value
+	}
+	if len(entry.Attributes) == 1 && len(entry.Attributes[0].ByteValues) > 0 {
+		return entry.Attributes[0].ByteValues[0]
+	}
+
+	return nil
 }

@@ -148,7 +148,7 @@ func TestPrepareLdapParams(t *testing.T) {
 			name:  "LDAPS with binary attribute and sub scope",
 			input: "ldaps://example.com/dc=example,dc=com?certificaterevocationlist;binary?sub",
 			want: &ldapParams{
-				host:      "ldaps://example.com",
+				host:      "ldaps://example.com:636",
 				dn:        "dc=example,dc=com",
 				filter:    "(objectClass=*)",
 				attribute: "certificaterevocationlist;binary",
@@ -160,7 +160,19 @@ func TestPrepareLdapParams(t *testing.T) {
 			name:  "Default base scope",
 			input: "ldap://localhost/dc=example,dc=com?certificaterevocationlist",
 			want: &ldapParams{
-				host:      "ldap://localhost",
+				host:      "ldap://localhost:389",
+				dn:        "dc=example,dc=com",
+				filter:    "(objectClass=*)",
+				attribute: "certificaterevocationlist;binary",
+				scope:     ldap.ScopeBaseObject,
+			},
+			wantErr: false,
+		},
+		{
+			name:  "IPv6 literal host",
+			input: "ldap://[2001:db8::1]/dc=example,dc=com?certificaterevocationlist",
+			want: &ldapParams{
+				host:      "ldap://[2001:db8::1]:389",
 				dn:        "dc=example,dc=com",
 				filter:    "(objectClass=*)",
 				attribute: "certificaterevocationlist;binary",
@@ -231,7 +243,7 @@ func Test_fetchCrlLdap_Success(t *testing.T) {
 		Return(fakeResult, nil).
 		Once()
 
-	expectedAddr := "ldap://127.0.0.1"
+	expectedAddr := "ldap://127.0.0.1:389"
 	mockDialer.On("Dial", mock.Anything, expectedAddr).
 		Return(mockConn, nil).
 		Once()
@@ -269,7 +281,7 @@ func Test_fetchLDAP_Search_Scenarios(t *testing.T) {
 
 	const (
 		testURI      = "ldap://127.0.0.1/CN=Root CA?certificaterevocationlist"
-		expectedAddr = "ldap://127.0.0.1"
+		expectedAddr = "ldap://127.0.0.1:389"
 		expectedAttr = "certificaterevocationlist;binary"
 	)
 
