@@ -125,6 +125,11 @@ func (r *scrapeRun) collectMountTree(ctx context.Context, mountPath string) (mou
 	issuerSerials := make(map[string]struct{})
 	parentSerials := make(map[string]struct{})
 	scheduledCRLs := make(map[crlTask]struct{})
+	for _, serial := range result.issuerSerials {
+		if normalized, ok := normalizeCertificateSerial(serial); ok {
+			issuerSerials[normalized] = struct{}{}
+		}
+	}
 	for _, issuer := range r.collectIssuers(ctx, result) {
 		if issuer.isParent {
 			if issuer.certificateSerial != "" {

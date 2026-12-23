@@ -25,7 +25,7 @@ type secretStore interface {
 	readClusterConfiguration(ctx context.Context, mount string) (*clusterConfigData, error)
 	readURLConfiguration(ctx context.Context, mount string) (*urlConfigData, error)
 	listCertificates(ctx context.Context, mount string) ([]string, error)
-	listIssuers(ctx context.Context, mount string) ([]string, error)
+	listIssuers(ctx context.Context, mount string) ([]issuerRef, error)
 	readIssuer(ctx context.Context, mount string, id string) (*issuerData, error)
 	readCertificate(ctx context.Context, mount string, serial string) (*certificateData, error)
 }
@@ -64,6 +64,20 @@ type certificateData struct {
 
 type listData struct {
 	Keys []string `json:"keys"`
+}
+
+type issuerListData struct {
+	Keys    []string `json:"keys"`
+	KeyInfo map[string]struct {
+		SerialNumber string `json:"serial_number"`
+	} `json:"key_info"`
+}
+
+// Issuer as listed by the secret store.
+type issuerRef struct {
+	id string
+	// Empty when the listing does not report it.
+	serial string
 }
 
 type mountData struct {
@@ -199,8 +213,24 @@ func (v *vault) listMountPathsTypePki(ctx context.Context) ([]string, error) {
 }
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#list-issuers
-func (v *vault) listIssuers(ctx context.Context, mount string) ([]string, error) {
-	return v.list(ctx, path.Join(mount, "issuers"))
+func (v *vault) listIssuers(ctx context.Context, mount string) ([]issuerRef, error) {
+	list, err := vaultRequest[issuerListData](ctx, v, httpMethodList, path.Join(mount, "issuers"))
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
+		return []issuerRef{}, nil
+	}
+
+	issuers := make([]issuerRef, 0, len(list.Keys))
+	for _, id := range list.Keys {
+		issuers = append(issuers, issuerRef{
+			id:     id,
+			serial: list.KeyInfo[id].SerialNumber,
+		})
+	}
+
+	return issuers, nil
 }
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#read-issuer

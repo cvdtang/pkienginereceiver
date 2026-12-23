@@ -57,7 +57,7 @@ func TestScrapeBoundsLeafCertificateReads(t *testing.T) {
 	mockSecretStore.On("readClusterConfiguration", ctx, testMountPath).Return(newTestClusterConfigData("", ""), nil)
 	mockSecretStore.On("readURLConfiguration", ctx, testMountPath).Return(&urlConfigData{}, nil)
 	mockSecretStore.On("listCertificates", ctx, testMountPath).Return(serials, nil)
-	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]string{}, nil)
+	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil)
 	mockSecretStore.On("readCertificate", ctx, testMountPath, mock.Anything).Run(func(mock.Arguments) {
 		tracker.enter()
 		defer tracker.leave()
@@ -146,7 +146,7 @@ func TestScrapeTaskLimit(t *testing.T) {
 			mockSecretStore.On("readClusterConfiguration", mock.Anything, mock.Anything).Run(track).Return(newTestClusterConfigData("", ""), nil)
 			mockSecretStore.On("readURLConfiguration", mock.Anything, mock.Anything).Run(track).Return(&urlConfigData{}, nil)
 			mockSecretStore.On("listCertificates", mock.Anything, mock.Anything).Run(track).Return([]string{"01", "02", "03", "04", "05"}, nil)
-			mockSecretStore.On("listIssuers", mock.Anything, mock.Anything).Run(track).Return([]string{"a", "b", "c"}, nil)
+			mockSecretStore.On("listIssuers", mock.Anything, mock.Anything).Run(track).Return([]issuerRef{{id: "a"}, {id: "b"}, {id: "c"}}, nil)
 			mockSecretStore.On("readIssuer", mock.Anything, mock.Anything, mock.Anything).Run(track).Return(
 				func(_ context.Context, mount string, id string) *issuerData {
 					return &issuerData{
