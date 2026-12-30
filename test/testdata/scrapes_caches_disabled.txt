@@ -1,0 +1,108 @@
+== scrape 1
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j1] 179
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j2] 179
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j3] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j1] -121
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j2] -121
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j3] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 0
+pkiengine.crl.cache.misses map[] 3
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/aia/x] 0
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1] 2
+pkiengine.crl.processing_status map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok] 2
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.next_update map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.revoked_certificates map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] 13
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:aACompromise] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:affiliationChanged] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:cACompromise] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:certificateHold] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:cessationOfOperation] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:keyCompromise] 2
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:privilegeWithdrawn] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:removeFromCRL] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:superseded] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:unspecified] 3
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.crl.x509.this_update map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.issuer.errors map[] 1
+pkiengine.mount.certificates_stored map[engine.mount:b/] 1
+pkiengine.mount.certificates_stored map[engine.mount:slow-b/] 1
+pkiengine.mount.errors map[] 0
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== scrape 2
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j1] 179
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j2] 179
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j3] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j1] -121
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j2] -121
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:b/ issuer.id:j3] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 0
+pkiengine.crl.cache.misses map[] 3
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/aia/x] 0
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1] 2
+pkiengine.crl.processing_status map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok] 2
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.next_update map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.revoked_certificates map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] 13
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:aACompromise] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:affiliationChanged] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:cACompromise] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:certificateHold] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:cessationOfOperation] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:keyCompromise] 2
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:privilegeWithdrawn] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:removeFromCRL] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:superseded] 1
+pkiengine.crl.x509.revoked_certificates.reason map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA crl.x509.revoked_certificate.reason:unspecified] 3
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/tmpl/j1 crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.crl.x509.this_update map[crl.kind:delta crl.role:subject crl.uri:http://store/ext/ok crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.issuer.errors map[] 1
+pkiengine.mount.certificates_stored map[engine.mount:b/] 1
+pkiengine.mount.certificates_stored map[engine.mount:slow-b/] 1
+pkiengine.mount.errors map[] 0
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== requests
+0 /v1/auth/token/lookup-self [] 1
+1 /ext/aia/x [] 1
+1 /ext/ok [] 1
+1 /ext/tmpl/j1 [] 1
+1 /v1/b/certs?list=true [] 1
+1 /v1/b/config/cluster [] 1
+1 /v1/b/config/urls [] 1
+1 /v1/b/issuer/j1 [] 1
+1 /v1/b/issuer/j2 [] 1
+1 /v1/b/issuer/j3 [] 1
+1 /v1/b/issuer/j4 [] 1
+1 /v1/b/issuers?list=true [] 1
+1 /v1/slow-b/cert/30:02 [] 1
+1 /v1/slow-b/certs?list=true [] 1
+1 /v1/slow-b/config/cluster [] 1
+1 /v1/slow-b/config/urls [] 1
+1 /v1/slow-b/issuers?list=true [] 1
+1 /v1/sys/mounts [] 1
+2 /ext/aia/x [] 1
+2 /ext/ok [] 1
+2 /ext/tmpl/j1 [] 1
+2 /v1/b/certs?list=true [] 1
+2 /v1/b/config/cluster [] 1
+2 /v1/b/config/urls [] 1
+2 /v1/b/issuer/j1 [] 1
+2 /v1/b/issuer/j2 [] 1
+2 /v1/b/issuer/j3 [] 1
+2 /v1/b/issuer/j4 [] 1
+2 /v1/b/issuers?list=true [] 1
+2 /v1/slow-b/cert/30:02 [] 1
+2 /v1/slow-b/certs?list=true [] 1
+2 /v1/slow-b/config/cluster [] 1
+2 /v1/slow-b/config/urls [] 1
+2 /v1/slow-b/issuers?list=true [] 1
+2 /v1/sys/mounts [] 1

@@ -1,0 +1,112 @@
+== scrape 1
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 0
+pkiengine.crl.cache.misses map[] 2
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer] 2
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf] 2
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.issuer.errors map[] 0
+pkiengine.mount.certificates_stored map[engine.mount:slow-a/] 1
+pkiengine.mount.certificates_stored map[engine.mount:slow-b/] 1
+pkiengine.mount.errors map[] 0
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== scrape 2
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 0
+pkiengine.crl.cache.misses map[] 0
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf] 0
+pkiengine.issuer.errors map[] 2
+pkiengine.mount.certificates_stored map[engine.mount:slow-a/] 1
+pkiengine.mount.errors map[] 1
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== scrape 3
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 0
+pkiengine.crl.cache.misses map[] 1
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer] 0
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf] 0
+pkiengine.issuer.errors map[] 0
+pkiengine.mount.certificates_stored map[engine.mount:slow-a/] 1
+pkiengine.mount.errors map[] 1
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== scrape 4
+pkiengine.cert.x509.not_after map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] 179
+pkiengine.cert.x509.not_after map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] 179
+pkiengine.cert.x509.not_before map[cert.type:issuer cert.x509.issuer.common_name:j1 cert.x509.serial_number:20:01 cert.x509.subject.common_name:j1 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.j1 https://j1 m@j1 z.j1] engine.mount:slow-a/ issuer.id:s1] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:l2 cert.x509.serial_number:30:02 cert.x509.subject.common_name:l2 cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.l2 https://l2 m@l2 z.l2] engine.mount:slow-b/ issuer.id:] -121
+pkiengine.cert.x509.not_before map[cert.type:leaf cert.x509.issuer.common_name:slow cert.x509.serial_number:40:01 cert.x509.subject.common_name:slow cert.x509.subject.country:[NL] cert.x509.subject.organization:[Org] cert.x509.subject.organizational_unit:[OU1 OU2] cert.x509.subject.san:[10.0.0.1 a.slow https://slow m@slow z.slow] engine.mount:slow-a/ issuer.id:] -121
+pkiengine.crl.cache.hits map[] 2
+pkiengine.crl.cache.misses map[] 0
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer] 2
+pkiengine.crl.processing_status map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf] 2
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.next_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] 299
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.revoked_certificates map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] 0
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?issuer crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.crl.x509.this_update map[crl.kind:base crl.role:subject crl.uri:http://store/ext/hang?leaf crl.x509.issuer.common_name:Summary CA] -241
+pkiengine.issuer.errors map[] 0
+pkiengine.mount.certificates_stored map[engine.mount:slow-a/] 1
+pkiengine.mount.certificates_stored map[engine.mount:slow-b/] 1
+pkiengine.mount.errors map[] 0
+pkiengine.rate_limit.throttled map[] 0
+resource map[engine.address:http://store engine.namespace:]
+== requests
+0 /v1/auth/token/lookup-self [] 1
+1 /ext/hang?issuer [] 1
+1 /ext/hang?leaf [] 1
+1 /v1/slow-a/cert/40:01 [] 1
+1 /v1/slow-a/certs?list=true [] 1
+1 /v1/slow-a/config/cluster [] 1
+1 /v1/slow-a/config/urls [] 1
+1 /v1/slow-a/issuer/s1 [] 1
+1 /v1/slow-a/issuers?list=true [] 1
+1 /v1/slow-b/cert/30:02 [] 1
+1 /v1/slow-b/certs?list=true [] 1
+1 /v1/slow-b/config/cluster [] 1
+1 /v1/slow-b/config/urls [] 1
+1 /v1/slow-b/issuers?list=true [] 1
+1 /v1/sys/mounts [] 1
+2 /v1/slow-a/certs?list=true [] 1
+2 /v1/slow-a/config/cluster [] 1
+2 /v1/slow-a/config/urls [] 1
+2 /v1/slow-a/issuer/s1 [] 1
+2 /v1/slow-a/issuers?list=true [] 1
+2 /v1/sys/mounts [] 1
+3 /ext/hang?issuer ["hang"] 1
+3 /v1/slow-a/certs?list=true [] 1
+3 /v1/slow-a/config/cluster [] 1
+3 /v1/slow-a/config/urls [] 1
+3 /v1/slow-a/issuer/s1 [] 1
+3 /v1/slow-a/issuers?list=true [] 1
+3 /v1/sys/mounts [] 1
+4 /ext/hang?issuer ["hang"] 1
+4 /ext/hang?leaf ["hang"] 1
+4 /v1/slow-a/certs?list=true [] 1
+4 /v1/slow-a/config/cluster [] 1
+4 /v1/slow-a/config/urls [] 1
+4 /v1/slow-a/issuer/s1 [] 1
+4 /v1/slow-a/issuers?list=true [] 1
+4 /v1/slow-b/certs?list=true [] 1
+4 /v1/slow-b/config/cluster [] 1
+4 /v1/slow-b/config/urls [] 1
+4 /v1/slow-b/issuers?list=true [] 1
+4 /v1/sys/mounts [] 1

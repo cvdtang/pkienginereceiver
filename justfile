@@ -29,7 +29,7 @@ mdatagen:
 test: test-short
 
 test-short:
-    go test ./... -short -timeout {{GO_TEST_TIMEOUT_SHORT}}
+    go test ./... -short -race -timeout {{GO_TEST_TIMEOUT_SHORT}}
 
 test-long:
     go test ./... -timeout {{GO_TEST_TIMEOUT_LONG}}
