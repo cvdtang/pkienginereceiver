@@ -1,7 +1,8 @@
 package pkienginereceiver
 
 import (
-	"math"
+	"maps"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/collector/pdata/pcommon"
@@ -40,6 +41,47 @@ type crlRef struct {
 	uri  string
 	role metadata.AttributeCrlRole
 	kind metadata.AttributeCrlKind
+}
+
+type crlRefs map[crlRef]struct{}
+
+func (r crlRefs) add(urls crlURLs, role metadata.AttributeCrlRole) {
+	for _, uri := range urls.base {
+		r[crlRef{uri, role, metadata.AttributeCrlKindBase}] = struct{}{}
+	}
+	for _, uri := range urls.delta {
+		r[crlRef{uri, role, metadata.AttributeCrlKindDelta}] = struct{}{}
+	}
+}
+
+// CRL distribution points.
+type crlURLs struct {
+	base  []string
+	delta []string
+	// Whether the URLs contain AIA placeholders.
+	templating bool
+}
+
+// Resolves the AIA placeholders for an issuer.
+func (u crlURLs) resolve(issuerID string, cluster clusterConfig) crlURLs {
+	if !u.templating {
+		return u
+	}
+	replacer := strings.NewReplacer(
+		"{{issuer_id}}", issuerID,
+		"{{cluster_path}}", cluster.path,
+		"{{cluster_aia_path}}", cluster.aiaPath,
+	)
+	resolve := func(templates []string) []string {
+		uris := make([]string, len(templates))
+		for i, template := range templates {
+			uris[i] = replacer.Replace(template)
+		}
+
+		return uris
+	}
+
+	return crlURLs{base: resolve(u.base), delta: resolve(u.delta)}
 }
 
 func (c *crl) record(mb *metadata.MetricsBuilder, now time.Time, ref crlRef) {
@@ -96,6 +138,53 @@ func crlReasonSlot(code int) int {
 	return code
 }
 
-func minutesUntil(now, t time.Time) int64 {
-	return int64(math.Floor(t.Sub(now).Minutes()))
+// Number of scrapes a CRL is kept after it was last referenced.
+// A scrape cut short by errors or a timeout cannot tell an unreferenced CRL from an unreached one,
+// and dropping a referenced CRL forces a full download.
+const crlCacheRetainScrapes = 3
+
+// Keeps processed CRLs and their validators across scrapes.
+type crlCache struct {
+	enabled bool
+	entries map[string]*crlCacheEntry
+	scrape  int
+}
+
+type crlCacheEntry struct {
+	crl
+
+	// Scrape in which the CRL was last referenced.
+	referenced int
+}
+
+func newCRLCache(enabled bool) *crlCache {
+	return &crlCache{enabled: enabled, entries: make(map[string]*crlCacheEntry)}
+}
+
+func (c *crlCache) get(uri string) crl {
+	if entry, ok := c.entries[uri]; ok {
+		return entry.crl
+	}
+
+	return crl{}
+}
+
+// Stores the referenced CRLs that were fetched and drops those not referenced recently.
+// A failed fetch keeps the cached CRL, so the next scrape can revalidate it.
+func (c *crlCache) update(crls map[string]crl) {
+	if !c.enabled {
+		return
+	}
+	c.scrape++
+	for uri, fetched := range crls {
+		if fetched.status != crlFetchFailed {
+			c.entries[uri] = &crlCacheEntry{crl: fetched}
+		}
+		if entry, ok := c.entries[uri]; ok {
+			entry.referenced = c.scrape
+		}
+	}
+	maps.DeleteFunc(c.entries, func(_ string, entry *crlCacheEntry) bool {
+		return c.scrape-entry.referenced >= crlCacheRetainScrapes
+	})
 }

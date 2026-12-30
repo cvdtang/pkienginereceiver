@@ -3,10 +3,13 @@ package pkienginereceiver
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/receiver/receivertest"
@@ -16,27 +19,25 @@ import (
 )
 
 const (
-	testError                = "error"
-	testMountPath            = "pki/"
-	testIssuerID             = "1ae8ce9d-2f70-0761-a465-8c9840a247a2"
-	testIssuerCommonName     = "example.org CA"
-	testCertificateSerialKey = "17:67:16:b0:b9:45:58:c0:3a:29:e3:cb:d6:98:33:7a:a6:3b:66:c1"
-	testLeafCommonName       = "leaf.example.org"
+	testError            = "error"
+	testMountPath        = "pki/"
+	testIssuerCommonName = "example.org CA"
+	testLeafCommonName   = "leaf.example.org"
 )
 
 var errTest = errors.New(testError)
 
-func newTestClusterConfigData(path, aiaPath string) *clusterConfigData {
-	return &clusterConfigData{Path: &path, AIAPath: &aiaPath}
+func newTestClusterConfigData() *clusterConfigData {
+	return &clusterConfigData{Path: new(""), AIAPath: new("")}
 }
 
-func createTestScraper(t *testing.T) (*pkiEngineScraper, *mocksecretStore) {
+func createTestScraper(t *testing.T) (*pkiScraper, *mocksecretStore) {
 	t.Helper()
 
 	return createTestScraperWithConfig(t, nil)
 }
 
-func createTestScraperWithConfig(t *testing.T, configure func(cfg *config)) (*pkiEngineScraper, *mocksecretStore) {
+func createTestScraperWithConfig(t *testing.T, configure func(cfg *config)) (*pkiScraper, *mocksecretStore) {
 	t.Helper()
 
 	f := NewFactory()
@@ -47,7 +48,7 @@ func createTestScraperWithConfig(t *testing.T, configure func(cfg *config)) (*pk
 	}
 	require.NoError(t, cfg.validate())
 
-	scraper := newPkiEngineScraper(cfg, receivertest.NewNopSettings(metadata.Type))
+	scraper := newPkiScraper(cfg, receivertest.NewNopSettings(metadata.Type))
 	mockSecretStore := newMocksecretStore(t)
 	scraper.session.store = mockSecretStore
 
@@ -92,58 +93,13 @@ func TestScrapeNoMounts(t *testing.T) {
 	assert.Equal(t, 0, metrics.ResourceMetrics().Len(), "Expected empty metrics")
 }
 
-func TestNewPkiEngineScraperCacheSelection(t *testing.T) {
+// Ensures the deprecated cache size only disables the CRL cache when it is zero.
+func TestDeprecatedCRLCacheSize(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name         string
-		configure    func(cfg *config)
-		wantCRLCache bool
-		wantLeaf     bool
-	}{
-		{
-			name:         "defaults enable both caches",
-			wantCRLCache: true,
-			wantLeaf:     true,
-		},
-		{
-			name:         "CRL disabled uses noop cache",
-			configure:    func(cfg *config) { cfg.Crl.Enabled = false },
-			wantCRLCache: false,
-			wantLeaf:     true,
-		},
-		{
-			name: "caches disabled",
-			configure: func(cfg *config) {
-				cfg.Crl.Cache.Enabled = false
-				cfg.Leaf.Cache.Enabled = false
-			},
-			wantCRLCache: false,
-			wantLeaf:     false,
-		},
-		{
-			name:         "deprecated cache size zero disables the CRL cache",
-			configure:    func(cfg *config) { cfg.Crl.CacheSize = new(0) },
-			wantCRLCache: false,
-			wantLeaf:     true,
-		},
-		{
-			name:         "deprecated cache size is otherwise ignored",
-			configure:    func(cfg *config) { cfg.Crl.CacheSize = new(10) },
-			wantCRLCache: true,
-			wantLeaf:     true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			scraper, _ := createTestScraperWithConfig(t, tt.configure)
-			_, isMapCache := scraper.crlCache.(*mapCRLCache)
-			assert.Equal(t, tt.wantCRLCache, isMapCache)
-			assert.Equal(t, tt.wantLeaf, scraper.leafCache.enabled)
-		})
+	for size, want := range map[int]bool{0: false, 10: true} {
+		scraper, _ := createTestScraperWithConfig(t, func(cfg *config) { cfg.Crl.CacheSize = &size })
+		assert.Equal(t, want, scraper.crlCache.enabled, "cache size %d", size)
 	}
 }
 
@@ -158,7 +114,7 @@ func TestScrapeSkipsCertificateListWhenDisabled(t *testing.T) {
 	})
 
 	mockSecretStore.On("listMountPathsTypePki", ctx).Return([]string{testMountPath}, nil)
-	mockSecretStore.On("readClusterConfiguration", ctx, testMountPath).Return(newTestClusterConfigData("", ""), nil)
+	mockSecretStore.On("readClusterConfiguration", ctx, testMountPath).Return(newTestClusterConfigData(), nil)
 	mockSecretStore.On("readURLConfiguration", ctx, testMountPath).Return(&urlConfigData{}, nil)
 	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil)
 
@@ -166,4 +122,38 @@ func TestScrapeSkipsCertificateListWhenDisabled(t *testing.T) {
 	require.NoError(t, err)
 
 	mockSecretStore.AssertNotCalled(t, "listCertificates", ctx, testMountPath)
+}
+
+// Ensures certificates and mounts that are no longer listed are dropped from the cache.
+func TestScrapeDropsUnlistedLeafsFromCache(t *testing.T) {
+	t.Parallel()
+	ctx := scrapeTestCtx(t)
+
+	scraper, mockSecretStore := createTestScraperWithConfig(t, func(cfg *config) {
+		cfg.Leaf.Enabled = true
+	})
+	_, leafCertPEM := getTestCertDataWithOU(t, testLeafCommonName, "App")
+
+	mockSecretStore.On("listMountPathsTypePki", ctx).Return([]string{"a/", "b/"}, nil).Once()
+	mockSecretStore.On("listMountPathsTypePki", ctx).Return([]string{"a/"}, nil).Once()
+	mockSecretStore.On("readClusterConfiguration", ctx, mock.Anything).Return(newTestClusterConfigData(), nil)
+	mockSecretStore.On("readURLConfiguration", ctx, mock.Anything).Return(&urlConfigData{}, nil)
+	mockSecretStore.On("listCertificates", ctx, "a/").Return([]string{"01", "02"}, nil).Once()
+	mockSecretStore.On("listCertificates", ctx, "a/").Return([]string{"02"}, nil).Once()
+	mockSecretStore.On("listCertificates", ctx, "b/").Return([]string{"01"}, nil).Once()
+	mockSecretStore.On("listIssuers", ctx, mock.Anything).Return([]issuerRef{}, nil)
+	mockSecretStore.On("readCertificate", ctx, mock.Anything, mock.Anything).Return(&certificateData{Certificate: string(leafCertPEM)}, nil)
+
+	cached := func() map[string][]string {
+		_, err := scraper.scrape(ctx)
+		require.NoError(t, err)
+		serials := make(map[string][]string)
+		for path, leafs := range scraper.leafs {
+			serials[path] = slices.Sorted(maps.Keys(leafs))
+		}
+
+		return serials
+	}
+	assert.Equal(t, map[string][]string{"a/": {"01", "02"}, "b/": {"01"}}, cached())
+	assert.Equal(t, map[string][]string{"a/": {"02"}}, cached())
 }

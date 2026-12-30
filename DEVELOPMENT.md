@@ -35,13 +35,17 @@ Both Vault and OpenBao officially support only the latest public version. Note t
 # Concurrency
 Processing speed is mainly limited by the speed of network requests.
 
-To manage system load, work is split into tasks: reading a mount, reading an issuer, fetching a CRL or reading a leaf certificate, each including its network requests and parsing.
+After the mounts are listed, all other requests of a scrape go through one queue of tasks. A task reads a mount, an issuer or a leaf certificate, or fetches a CRL.
 
-A task goroutine is only started once it holds a task slot, so goroutines are not created ahead of the work. To stay deadlock-free, a task never acquires another slot or waits for other tasks. Only mount goroutines start tasks and wait for them, without holding a task slot.
+Tasks run in parallel and only make requests and parse the responses. Each task returns a step that handles its result. Steps run one at a time per scrape, so they can change shared state without locks. They only update memory, so this barely affects speed.
+
+A step returns the tasks that follow. A mount leads to its issuers and leaf certificates, and those lead to their CRLs. Tasks never wait for each other, so they cannot deadlock.
+
+The newest task goes first, so started mounts take priority over new ones. A scrape that is cut off by the `timeout` then reports some mounts in full, instead of a part of every mount.
 
 Each CRL URI is fetched at most once per scrape, regardless of how many issuers, roles and kinds reference it, which prevents thundering herds.
 
-The metric builder is not concurrency-safe, so collected values are recorded once after all collection finished. Resource attributes are scrape-scoped (`engine.address`, `engine.namespace`) while `engine.mount` is carried as a metric attribute on mount-scoped metrics to support scrape-global error metrics.
+Resource attributes are scrape-scoped (`engine.address`, `engine.namespace`) while `engine.mount` is carried as a metric attribute on mount-scoped metrics to support scrape-global error metrics.
 The Terraform variables `num_two_tier`, `num_standalone` and `num_leaf` can be adjusted to test different deployment sizes. It's recommended to use a mount per issuer ([reference](https://developer.hashicorp.com/vault/docs/secrets/pki/considerations#one-ca-certificate-one-secrets-engine)), however this is not enforced.
 
 # Rate limiting
@@ -49,7 +53,7 @@ Vault and OpenBao can return rate-limit response headers when `enable_rate_limit
 
 The Vault Go SDK cannot handle this on its own. Its retry budget (`MaxRetries`, default 2) is a flat, status-blind attempt counter, so it cannot separate "retry 429 until the quota resets" from "retry 5xx a few times". A count cap is also the wrong bound for rate limiting: a `Retry-After: 0` hot-loop would exhaust the budget right before the reset. This is why the receiver keeps the SDK's internal retries but retries a 429 itself in `vault.rawLogical`.
 
-The approach is a stateless blocking retry. The client never paces requests proactively. Instead, a 429 is retried until it succeeds or the request deadline expires, honoring the server's `Retry-After` and blocking only the throttled request. The request keeps its task slot while waiting, so the remaining slots keep processing other requests and the scraper naturally runs at the rate the store allows.
+The approach is a stateless blocking retry. The client never paces requests proactively. Instead, a 429 is retried until it succeeds or the request deadline expires, honoring the server's `Retry-After` and blocking only the throttled request. The request keeps its worker while waiting, so the other workers keep processing other requests and the scraper naturally runs at the rate the store allows.
 
 The logic flow for each request:
 
@@ -70,16 +74,14 @@ The `<mount>/certs` endpoint returns stored certificate serials without a certif
 To avoid unnecessary API calls and duplicate metric emission:
 
 1. Call `LIST <mount>/certs` only when needed:
-   - `leaf.enabled=true`, or
+   - `leaf_certificates.enabled=true`, or
    - `pkiengine.mount.certificates_stored` metric is enabled.
-2. Call `LIST <mount>/issuers`.
+2. Call `LIST <mount>/issuers`, which returns the ID and certificate serial of every issuer, including copied parent issuers.
 3. For each issuer ID, call `GET <mount>/issuer/<id>`.
-   - The issuer certificate value is read from the `certificate` field in the response and parsed to obtain the issuer serial.
    - If `key_id` is empty, treat it as a multi-tier copied parent issuer; do not emit metrics for it.
-4. If `leaf.enabled=true`, call `GET <mount>/cert/<serial>` for each stored serial:
-   - parse the certificate,
-   - classify it as `issuer` if its serial matches an issuer serial; otherwise, classify it as `leaf`,
-   - skip serials that match copied parent issuer serials.
+4. If `leaf_certificates.enabled=true`, go through the stored serials:
+   - skip serials that match an issuer serial from step 2, so an issuer that cannot be read is not reported as a leaf,
+   - call `GET <mount>/cert/<serial>` for the others, unless the certificate is cached from a previous scrape.
 
 # CRL
 ## Discovery
