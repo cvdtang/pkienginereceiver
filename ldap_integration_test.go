@@ -7,20 +7,20 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cvdtang/pkienginereceiver/internal/metadata"
 
+	"github.com/cenkalti/backoff/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/receiver/receivertest"
-	"go.uber.org/zap/zaptest"
 )
 
 const (
@@ -90,7 +90,7 @@ type ldapSeedEntry struct {
 func makeCorruptCrlDER(t *testing.T) []byte {
 	t.Helper()
 
-	der, _ := createTestCrlData(t)
+	der := createTestCrlData(t)
 
 	sha256AI := []byte{0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b, 0x05, 0x00}
 	first := bytes.Index(der, sha256AI)
@@ -161,35 +161,30 @@ func seedLDAPEntries(t *testing.T, ctx context.Context, l *ldapContainer, entrie
 }
 
 // Collects and emits a single subject base CRL series from a real server entry.
-func collectLDAPCRL(t *testing.T, ctx context.Context, uri string) (crlMetrics, pmetric.Metrics) {
+func collectLDAPCRL(t *testing.T, ctx context.Context, uri string) (crl, pmetric.Metrics) {
 	t.Helper()
 
-	cfg := crlConfig{Enabled: true, Timeout: time.Second}
-	collector := newCRLCollector(zaptest.NewLogger(t), cfg, newNopCrlCache(), &realCrlFetcher{client: http.DefaultClient})
-
-	_, collect := collector.claim(crlTask{uri: uri, role: metadata.AttributeCrlRoleSubject, kind: metadata.AttributeCrlKindBase})
-	require.True(t, collect)
-
-	metrics, err := collector.collect(ctx, zaptest.NewLogger(t), uri)
-	require.NoError(t, err)
-
+	c := newTestCRLFetcher(crlConfig{Timeout: time.Second}).collect(ctx, uri, crl{})
 	defaultCfg := createDefaultConfig().(*config)
 	mb := metadata.NewMetricsBuilder(defaultCfg.MetricsBuilderConfig, receivertest.NewNopSettings(metadata.Type))
 	rb := mb.NewResourceBuilder()
-	collector.emit(mb)
+	c.record(mb, time.Now(), crlRef{
+		uri:  uri,
+		role: metadata.AttributeCrlRoleSubject,
+		kind: metadata.AttributeCrlKindBase,
+	})
 
-	return metrics, mb.Emit(metadata.WithResource(rb.Emit()))
+	return c, mb.Emit(metadata.WithResource(rb.Emit()))
 }
 
 // Runs a full collect+emit against a real server entry whose CRL fails to
 // process, asserting the single failure status metric is reported.
-func collectAndAssertFailureStatus(t *testing.T, uri string, wantStatus int64, reason string) {
+func collectAndAssertFailureStatus(t *testing.T, uri string, wantStatus crlStatus, reason string) {
 	t.Helper()
 
 	metrics, md := collectLDAPCRL(t, t.Context(), uri)
 
-	require.Error(t, metrics.err)
-	assert.Equal(t, wantStatus, metrics.processingStatus)
+	assert.Equal(t, wantStatus, metrics.status)
 
 	require.Equal(t, 1, md.ResourceMetrics().Len())
 	metricSlice := md.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
@@ -197,7 +192,7 @@ func collectAndAssertFailureStatus(t *testing.T, uri string, wantStatus int64, r
 	assert.Equal(t, "pkiengine.crl.processing_status", metricSlice.At(0).Name())
 
 	dp := metricSlice.At(0).Gauge().DataPoints().At(0)
-	assert.Equal(t, wantStatus, dp.IntValue())
+	assert.EqualValues(t, wantStatus, dp.IntValue())
 	assert.Equal(t, uri, requireAttr(t, dp.Attributes(), "crl.uri").Str())
 }
 
@@ -214,7 +209,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		_ = ldap.container.Terminate(context.Background())
 	})
 
-	crlDER, _ := createTestCrlData(t)
+	crlDER := createTestCrlData(t)
 	childCRLDER := createTestCrlForIssuer(t, "Child CA")
 	plusCRLDER := createTestCrlForIssuer(t, "A+B CA")
 	seedLDAPEntries(t, ctx, ldap, []ldapSeedEntry{
@@ -234,13 +229,22 @@ func TestLDAPIntegrationTest(t *testing.T) {
 	})
 
 	hostPort := net.JoinHostPort(ldap.host, ldap.port)
-	fetcher := &realCrlFetcher{client: http.DefaultClient}
-	// Fetches with a deadline as realCrlFetcher.fetch does.
-	fetchLDAP := func(uri string) (int64, []byte, error) {
+	// Fetches with a deadline as runAttempt does.
+	fetchLDAP := func(uri string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 
-		return fetcher.fetchLDAP(ctx, &realLdapDialer{}, uri)
+		u, err := url.Parse(uri)
+		if err != nil {
+			return nil, err
+		}
+		q, err := parseLDAPURL(u)
+		if err != nil {
+			return nil, err
+		}
+		res, err := q.fetch(ctx)
+
+		return res.data, err
 	}
 
 	t.Run("failure_no_entry", func(t *testing.T) {
@@ -252,11 +256,11 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// anonymous reads.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?sub?(objectClass=no-such-class)", hostPort)
 
-		fetchable, data, err := fetchLDAP(uri)
+		data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no entry found for DN: CN=Test CA,dc=example,dc=org")
-		assert.Equal(t, int64(0), fetchable)
+		require.ErrorIs(t, err, backoff.ErrPermanent)
 		assert.Nil(t, data)
 	})
 
@@ -265,15 +269,14 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 		// A base-scope search on a DN the server cannot find returns a real
 		// LDAP noSuchObject error, exercising the retryable "ldap search
-		// failed" path that mocks can only fake.
+		// failed" path.
 		uri := fmt.Sprintf("ldap://%s/CN=Missing,dc=example,dc=org?certificateRevocationList", hostPort)
 
-		fetchable, data, err := fetchLDAP(uri)
+		data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "ldap search failed:")
-		assert.True(t, isRetryableFetchError(err), "server errors must be classified as retryable")
-		assert.Equal(t, int64(0), fetchable)
+		require.NotErrorIs(t, err, backoff.ErrPermanent, "server errors must be classified as retryable")
 		assert.Nil(t, data)
 	})
 
@@ -282,11 +285,11 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 		uri := fmt.Sprintf("ldap://%s/CN=No CRL,dc=example,dc=org?certificateRevocationList", hostPort)
 
-		fetchable, data, err := fetchLDAP(uri)
+		data, err := fetchLDAP(uri)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "attribute not found or is empty: certificateRevocationList;binary")
-		assert.Equal(t, int64(0), fetchable)
+		require.ErrorIs(t, err, backoff.ErrPermanent)
 		assert.Nil(t, data)
 	})
 
@@ -328,10 +331,9 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 			uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?%s", hostPort, tt.query)
 
-			fetchable, data, err := fetchLDAP(uri)
+			data, err := fetchLDAP(uri)
 
 			require.NoError(t, err)
-			assert.Equal(t, int64(1), fetchable)
 			assert.Equal(t, tt.want, data)
 		})
 	}
@@ -343,14 +345,14 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// entry exists but carries no CRL, so fetchLDAP returns a permanent
 		// error which must surface as the fetch-failed status metric.
 		uri := fmt.Sprintf("ldap://%s/CN=No CRL,dc=example,dc=org?certificateRevocationList", hostPort)
-		collectAndAssertFailureStatus(t, uri, crlProcessingStatusFetchFailed, "fetch failure")
+		collectAndAssertFailureStatus(t, uri, crlFetchFailed, "fetch failure")
 	})
 
 	t.Run("parse_failure_corrupt_crl", func(t *testing.T) {
 		t.Parallel()
 
 		uri := fmt.Sprintf("ldap://%s/CN=Corrupt CRL,dc=example,dc=org?certificateRevocationList", hostPort)
-		collectAndAssertFailureStatus(t, uri, crlProcessingStatusParseFailed, "parse failure")
+		collectAndAssertFailureStatus(t, uri, crlParseFailed, "parse failure")
 	})
 
 	t.Run("collect_emits_full_crl_metrics", func(t *testing.T) {
@@ -358,8 +360,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList", hostPort)
 		metrics, md := collectLDAPCRL(t, ctx, uri)
-		require.NoError(t, metrics.err)
-		require.Equal(t, crlProcessingStatusSuccess, metrics.processingStatus)
+		require.Equal(t, crlProcessed, metrics.status)
 
 		require.Equal(t, 1, md.ResourceMetrics().Len())
 
@@ -367,7 +368,7 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		expected := map[string]func(t *testing.T, val int64){
 			"pkiengine.crl.processing_status": func(t *testing.T, val int64) {
 				t.Helper()
-				assert.Equal(t, crlProcessingStatusSuccess, val)
+				assert.EqualValues(t, crlProcessed, val)
 			},
 			"pkiengine.crl.x509.this_update": func(t *testing.T, val int64) {
 				t.Helper()
@@ -414,10 +415,9 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// one-level search to its single child for a deterministic result.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?one?(cn=Child CA)", hostPort)
 
-		fetchable, data, err := fetchLDAP(uri)
+		data, err := fetchLDAP(uri)
 
 		require.NoError(t, err)
-		assert.Equal(t, int64(1), fetchable)
 		assert.Equal(t, childCRLDER, data, "one-level search should return the Child CA CRL, not the parent's")
 
 		crl, err := parseCRL(data)
@@ -434,10 +434,9 @@ func TestLDAPIntegrationTest(t *testing.T) {
 		// child for a deterministic result.
 		uri := fmt.Sprintf("ldap://%s/CN=Test CA,dc=example,dc=org?certificateRevocationList?sub?(cn=Child CA)", hostPort)
 
-		fetchable, data, err := fetchLDAP(uri)
+		data, err := fetchLDAP(uri)
 
 		require.NoError(t, err)
-		assert.Equal(t, int64(1), fetchable)
 		assert.Equal(t, childCRLDER, data, "subtree search should return the Child CA CRL, not the parent's")
 
 		crl, err := parseCRL(data)

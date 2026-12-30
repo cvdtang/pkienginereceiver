@@ -49,7 +49,7 @@ func renderAiaUrlTemplate(url string, issuerID string, clusterConfig clusterConf
 }
 
 // Builds the CRL tasks of a local issuer from final URLs.
-func crlTasks(cfg crlConfig, crt certificate, subject crlURLs) ([]crlTask, error) {
+func crlTasks(cfg crlConfig, crt certificate, subject crlURLs) ([]crlRef, error) {
 	if !cfg.Enabled {
 		return nil, nil
 	}
@@ -72,13 +72,13 @@ func certCRLURLs(crt *x509.Certificate) (crlURLs, error) {
 }
 
 // Returns a CRL task per URL for the role.
-func (u crlURLs) tasks(role metadata.AttributeCrlRole) []crlTask {
-	tasks := make([]crlTask, 0, len(u.base)+len(u.delta))
+func (u crlURLs) tasks(role metadata.AttributeCrlRole) []crlRef {
+	tasks := make([]crlRef, 0, len(u.base)+len(u.delta))
 	for _, uri := range u.base {
-		tasks = append(tasks, crlTask{uri: uri, role: role, kind: metadata.AttributeCrlKindBase})
+		tasks = append(tasks, crlRef{uri: uri, role: role, kind: metadata.AttributeCrlKindBase})
 	}
 	for _, uri := range u.delta {
-		tasks = append(tasks, crlTask{uri: uri, role: role, kind: metadata.AttributeCrlKindDelta})
+		tasks = append(tasks, crlRef{uri: uri, role: role, kind: metadata.AttributeCrlKindDelta})
 	}
 
 	return tasks

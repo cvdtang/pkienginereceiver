@@ -52,7 +52,7 @@ func newScrapeRun(scraper *pkiEngineScraper, store secretStore) *scrapeRun {
 		scraper:     scraper,
 		cfg:         cfg,
 		secretStore: store,
-		crls:        newCRLCollector(scraper.logger, cfg.Crl, scraper.crlCache, &realCrlFetcher{client: scraper.crlClient}),
+		crls:        newCRLCollector(scraper.crlCache, scraper.fetcher),
 		mb:          metadata.NewMetricsBuilder(cfg.MetricsBuilderConfig, scraper.settings),
 		tasks:       semaphore.NewWeighted(workers),
 		mounts:      semaphore.NewWeighted(workers),
@@ -124,7 +124,7 @@ func (r *scrapeRun) collectMountTree(ctx context.Context, mountPath string) (mou
 	output := mountOutput{mount: result}
 	issuerSerials := make(map[string]struct{})
 	parentSerials := make(map[string]struct{})
-	scheduledCRLs := make(map[crlTask]struct{})
+	scheduledCRLs := make(map[crlRef]struct{})
 	for _, serial := range result.issuerSerials {
 		if normalized, ok := normalizeCertificateSerial(serial); ok {
 			issuerSerials[normalized] = struct{}{}
@@ -211,7 +211,7 @@ func (r *scrapeRun) collectIssuer(ctx context.Context, mount mountResult, issuer
 }
 
 // Claims the CRL series of the tasks and starts one CRL task per URI not yet collected in this scrape.
-func (r *scrapeRun) scheduleCRLs(ctx context.Context, logger *zap.Logger, tasks []crlTask, scheduled map[crlTask]struct{}) {
+func (r *scrapeRun) scheduleCRLs(ctx context.Context, logger *zap.Logger, tasks []crlRef, scheduled map[crlRef]struct{}) {
 	for _, task := range tasks {
 		if _, ok := scheduled[task]; ok {
 			continue
@@ -233,12 +233,7 @@ func (r *scrapeRun) scheduleCRLs(ctx context.Context, logger *zap.Logger, tasks 
 			continue
 		}
 
-		crlLogger := logger.WithLazy(zap.String("crl.uri", task.uri))
-		r.goTask(ctx, &r.crlWg, func() {
-			if _, err := r.crls.collect(ctx, crlLogger, task.uri); err != nil {
-				crlLogger.Warn("failed processing crl", zap.Error(err))
-			}
-		})
+		r.goTask(ctx, &r.crlWg, func() { r.crls.collect(ctx, task.uri) })
 	}
 }
 

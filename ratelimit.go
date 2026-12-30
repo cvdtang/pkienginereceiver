@@ -43,24 +43,6 @@ func retryWait(header http.Header) time.Duration {
 	return wait + time.Duration(rand.Int64N(int64(rateLimitWaitJitterMax)+1))
 }
 
-// Sleeps for the given duration, honoring context cancellation.
-// It returns true when the full duration elapsed and false when the context is done.
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	if d <= 0 {
-		return true
-	}
-
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
-}
-
 type rateLimitScrapeCtxKey struct{}
 
 // Attaches the throttled counter to the context, unless one is already present.

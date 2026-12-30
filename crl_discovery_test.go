@@ -83,7 +83,7 @@ func TestCRLTasks(t *testing.T) {
 		base:  []string{"https://subject.example/crl"},
 		delta: []string{"https://subject.example/crl/delta"},
 	}
-	subjectTasks := []crlTask{
+	subjectTasks := []crlRef{
 		{
 			uri:  "https://subject.example/crl",
 			role: metadata.AttributeCrlRoleSubject,
@@ -99,7 +99,7 @@ func TestCRLTasks(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  crlConfig
-		want []crlTask
+		want []crlRef
 	}{
 		{
 			name: "crl disabled",
@@ -120,7 +120,7 @@ func TestCRLTasks(t *testing.T) {
 				Enabled:      true,
 				ScrapeParent: true,
 			},
-			want: append(slices.Clone(subjectTasks), crlTask{
+			want: append(slices.Clone(subjectTasks), crlRef{
 				uri:  parentCrlUri,
 				role: metadata.AttributeCrlRoleIssuer,
 				kind: metadata.AttributeCrlKindBase,

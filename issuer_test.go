@@ -82,12 +82,12 @@ func TestParseIssuerMountCRLURLs(t *testing.T) {
 	tests := []struct {
 		name string
 		data *issuerData
-		want []crlTask
+		want []crlRef
 	}{
 		{
 			name: "no own URLs",
 			data: &issuerData{Certificate: string(certPEM)},
-			want: []crlTask{
+			want: []crlRef{
 				{
 					uri:  "https://bao.example/v1/pki/issuer/issuer-id/crl",
 					role: metadata.AttributeCrlRoleSubject,

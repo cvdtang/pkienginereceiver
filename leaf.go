@@ -34,7 +34,7 @@ func newLeafCert(crt certificate, crls crlURLs) leafCert {
 }
 
 // Returns the subject CRL tasks of the CRL distribution points in the certificate.
-func (l *leafCert) crlTasks() []crlTask {
+func (l *leafCert) crlTasks() []crlRef {
 	return crlURLs{base: handleValues(l.crlBase), delta: handleValues(l.crlDelta)}.tasks(metadata.AttributeCrlRoleSubject)
 }
 
