@@ -14,7 +14,7 @@ type issuerResult struct {
 	isParent          bool // auto copied over by multi-tier setup
 	certificate       certificate
 	certificateSerial string
-	crlTasks          []crlTask
+	crlTasks          []crlRef
 }
 
 // Parses an issuer read from the secret store and builds its CRL tasks.

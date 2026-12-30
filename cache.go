@@ -1,20 +1,11 @@
 package pkienginereceiver
 
-import (
-	"sync"
-	"time"
-)
-
-type crlCacheEntry struct {
-	metrics      crlMetrics
-	eTag         string
-	lastModified time.Time
-}
+import "sync"
 
 // Caches processed CRLs across scrape runs.
 type crlCacheStore interface {
-	Get(key string) (crlCacheEntry, bool)
-	Add(key string, value crlCacheEntry)
+	Get(key string) (crl, bool)
+	Add(key string, value crl)
 	// Marks keys as referenced in this scrape and drops the entries that were not
 	// referenced in the last crlCacheRetainScrapes scrapes.
 	Retain(keys map[string]struct{})
@@ -28,7 +19,7 @@ const crlCacheRetainScrapes = 3
 // Holds the CRLs referenced in the last crlCacheRetainScrapes scrapes.
 type mapCRLCache struct {
 	mu      sync.Mutex
-	entries map[string]crlCacheEntry
+	entries map[string]crl
 	// Scrape generation in which each key was last referenced.
 	referenced map[string]uint64
 	generation uint64
@@ -38,12 +29,12 @@ var _ crlCacheStore = (*mapCRLCache)(nil)
 
 func newCrlCache() crlCacheStore {
 	return &mapCRLCache{
-		entries:    make(map[string]crlCacheEntry),
+		entries:    make(map[string]crl),
 		referenced: make(map[string]uint64),
 	}
 }
 
-func (c *mapCRLCache) Get(key string) (crlCacheEntry, bool) {
+func (c *mapCRLCache) Get(key string) (crl, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -52,7 +43,7 @@ func (c *mapCRLCache) Get(key string) (crlCacheEntry, bool) {
 	return entry, ok
 }
 
-func (c *mapCRLCache) Add(key string, value crlCacheEntry) {
+func (c *mapCRLCache) Add(key string, value crl) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -88,10 +79,10 @@ func newNopCrlCache() crlCacheStore {
 	return &nopCRLCache{}
 }
 
-func (c *nopCRLCache) Get(_ string) (crlCacheEntry, bool) {
-	return crlCacheEntry{}, false
+func (c *nopCRLCache) Get(_ string) (crl, bool) {
+	return crl{}, false
 }
 
-func (c *nopCRLCache) Add(_ string, _ crlCacheEntry) {}
+func (c *nopCRLCache) Add(_ string, _ crl) {}
 
 func (c *nopCRLCache) Retain(_ map[string]struct{}) {}

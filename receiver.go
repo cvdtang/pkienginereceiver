@@ -2,7 +2,6 @@ package pkienginereceiver
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"go.opentelemetry.io/collector/pdata/pcommon"
@@ -21,8 +20,8 @@ type pkiEngineScraper struct {
 
 	session *session
 
-	crlCache  crlCacheStore
-	crlClient *http.Client
+	crlCache crlCacheStore
+	fetcher  *crlFetcher
 
 	leafCache *leafCertCache
 }
@@ -43,10 +42,10 @@ func newPkiEngineScraper(cfg *config, settings receiver.Settings) *pkiEngineScra
 		cfg:       *cfg,
 		settings:  settings,
 		startTime: pcommon.NewTimestampFromTime(time.Now()),
-		crlClient: newCrlHTTPClient(cfg.workerCount()),
 		leafCache: newLeafCertCache(cfg.Leaf.Cache.Enabled),
 	}
 	scraper.session = newSession(&scraper.cfg, scraper.logger)
+	scraper.fetcher = newCRLFetcher(&scraper.cfg, scraper.logger)
 
 	if cfg.Crl.CacheSize != nil {
 		scraper.logger.Warn("crl.cache_size is deprecated and ignored unless 0, use crl.cache.enabled instead")
@@ -74,7 +73,7 @@ func (s *pkiEngineScraper) scrape(ctx context.Context) (pmetric.Metrics, error) 
 	if err != nil {
 		return pmetric.NewMetrics(), err
 	}
-	defer s.crlClient.CloseIdleConnections()
+	defer s.fetcher.client.CloseIdleConnections()
 
 	run := newScrapeRun(s, store)
 	ctx = withRateLimitCounter(ctx, &run.throttled)

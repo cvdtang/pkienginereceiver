@@ -12,246 +12,95 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cenkalti/backoff/v7"
 	"github.com/go-ldap/ldap/v3"
 )
 
-const (
-	ldapScheme    = "ldap"
-	ldapsScheme   = "ldaps"
-	ldapScopeBase = "base"
-	ldapScopeOne  = "one"
-	ldapScopeSub  = "sub"
-)
-
-// Components of a parsed LDAP URI.
-type ldapURI struct {
-	Scheme     string   // ldap, ldaps, ldapi
-	Host       string   // hostname or IP
-	Port       string   // port number (e.g., "389")
-	DN         string   // Distinguished Name (path)
-	Attributes []string // List of attributes to retrieve
-	Scope      string   // base, one, or sub
-	Filter     string   // Search filter
-	Extensions []string // Extension strings
-}
-
-// Parses a raw LDAP URI string into its components (RFC 4516).
-func parseLdapUri(uri string) (*ldapURI, error) {
-	u, err := url.Parse(uri)
-	if err != nil {
-		return nil, fmt.Errorf("invalid URI format: %w", err)
-	}
-
-	if u.Scheme != ldapScheme && u.Scheme != ldapsScheme {
-		return nil, errors.New("unsupported scheme: must be ldap or ldaps")
-	}
-
-	result := &ldapURI{
-		Scheme: u.Scheme,
-		Host:   u.Hostname(),
-		Port:   u.Port(),
-	}
-
-	// Extract the DN (Distinguished Name)
-	// u.Path comes with a leading slash, e.g., "/dc=example,dc=com"
-	path := strings.TrimPrefix(u.Path, "/")
-	result.DN = path
-
-	// Parse the LDAP-specific "Query" part.
-	// RFC 4516: ?attributes?scope?filter?extensions
-	// net/url treats everything after the first '?' as RawQuery.
-	// Must split by '?' manually.
-	if u.RawQuery == "" {
-		// Set defaults if no query is present
-		result.Scope = ldapScopeBase
-		result.Filter = "(objectClass=*)"
-
-		return result, nil
-	}
-
-	parts := strings.Split(u.RawQuery, "?")
-
-	// Part 0: Attributes (comma-separated)
-	if len(parts) > 0 && parts[0] != "" {
-		attrs := strings.Split(parts[0], ",")
-		for i, attr := range attrs {
-			decoded, err := url.PathUnescape(attr)
-			if err != nil {
-				return nil, fmt.Errorf("failed to decode attribute: %w", err)
-			}
-			attrs[i] = decoded
-		}
-		result.Attributes = attrs
-	}
-
-	// Part 1: Scope (base, one, sub)
-	// Case-insensitive, as every ABNF string (RFC 5234 section 2.3).
-	if len(parts) > 1 && parts[1] != "" {
-		result.Scope = strings.ToLower(parts[1])
-	} else {
-		result.Scope = ldapScopeBase // Default per RFC
-	}
-
-	// Part 2: Filter
-	if len(parts) > 2 && parts[2] != "" {
-		// Filters must be URL unescaped (e.g., %28 -> '(')
-		// QueryUnescape would read a plus sign as a space.
-		decodedFilter, err := url.PathUnescape(parts[2])
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode filter: %w", err)
-		}
-		result.Filter = decodedFilter
-	} else {
-		result.Filter = "(objectClass=*)" // Default per RFC
-	}
-
-	// Part 3: Extensions (comma-separated)
-	if len(parts) > 3 && parts[3] != "" {
-		exts := strings.Split(parts[3], ",")
-		for i, ext := range exts {
-			if decoded, err := url.QueryUnescape(ext); err == nil {
-				exts[i] = decoded
-			}
-		}
-		result.Extensions = exts
-	}
-
-	return result, nil
-}
-
-type ldapConn interface {
-	Search(searchRequest *ldap.SearchRequest) (*ldap.SearchResult, error)
-	Close() error
-}
-
-type ldapDialer interface {
-	Dial(ctx context.Context, addr string) (ldapConn, error)
-}
-
-var _ ldapConn = (*realLdapConn)(nil)
-
-type realLdapConn struct {
-	conn *ldap.Conn
-}
-
-func (c *realLdapConn) Search(searchRequest *ldap.SearchRequest) (*ldap.SearchResult, error) {
-	return c.conn.Search(searchRequest)
-}
-
-func (c *realLdapConn) Close() error {
-	return c.conn.Close()
-}
-
-var _ ldapDialer = (*realLdapDialer)(nil)
-
-type realLdapDialer struct{}
-
-// Opens an LDAP connection.
-// Dialed here because go-ldap cannot dial with a context.
-func (d *realLdapDialer) Dial(ctx context.Context, addr string) (ldapConn, error) {
-	u, err := url.Parse(addr)
-	if err != nil {
-		return nil, err
-	}
-
-	var netConn net.Conn
-	isTLS := u.Scheme == ldapsScheme
-	if isTLS {
-		netConn, err = (&tls.Dialer{}).DialContext(ctx, "tcp", u.Host)
-	} else {
-		netConn, err = (&net.Dialer{}).DialContext(ctx, "tcp", u.Host)
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	conn := ldap.NewConn(netConn, isTLS)
-	conn.Start()
-
-	return &realLdapConn{conn: conn}, nil
-}
-
-type ldapParams struct {
-	host      string
+// Search for one CRL.
+type ldapQuery struct {
+	addr      string
+	tls       bool
 	dn        string
+	scope     int
 	filter    string
 	attribute string
-	scope     int
 }
 
-// Parses an LDAP URI and converts it to validated LDAP search params.
-func prepareLdapParams(uri string) (*ldapParams, error) {
-	parsed, err := parseLdapUri(uri)
+// Parses an LDAP URL (RFC 4516): scheme://host:port/dn?attributes?scope?filter?extensions.
+func parseLDAPURL(u *url.URL) (ldapQuery, error) {
+	q := ldapQuery{tls: u.Scheme == ldapsScheme, dn: strings.TrimPrefix(u.Path, "/")}
+	port := ldap.DefaultLdapPort
+	if q.tls {
+		port = ldap.DefaultLdapsPort
+	}
+	q.addr = net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), port))
+
+	parts := append(strings.Split(u.RawQuery, "?"), "", "", "")
+
+	// Split before decoding, an encoded comma is part of the name.
+	switch attributes := strings.Split(parts[0], ","); {
+	case parts[0] == "":
+		return ldapQuery{}, errors.New("no LDAP object attribute in URI")
+	case len(attributes) > 1:
+		return ldapQuery{}, errors.New("got multiple LDAP object attributes in URI, expected 1")
+	}
+	// QueryUnescape would read a plus sign as a space.
+	attribute, err := url.PathUnescape(parts[0])
 	if err != nil {
-		return nil, fmt.Errorf("failed parsing URI: %w", err)
+		return ldapQuery{}, fmt.Errorf("failed to decode attribute: %w", err)
 	}
-
-	if len(parsed.Attributes) == 0 {
-		return nil, fmt.Errorf("no LDAP object attribute in URI")
-	}
-
-	if len(parsed.Attributes) > 1 {
-		return nil, fmt.Errorf("got multiple LDAP object attributes in URI, expected 1")
-	}
-
-	// https://datatracker.ietf.org/doc/html/rfc4523#section-2.2
-	// > Due to changes made to the definition of a CertificateList through
-	//   time, no LDAP-specific encoding is defined for this syntax.  Values
-	//   of this syntax SHOULD be encoded using DER [X.690] and MUST only be
-	//   transferred using the ;binary transfer option [RFC4522]; that is, by
-	//   requesting and returning values using attribute descriptions such as
-	//   "certificateRevocationList;binary".
-	attribute := parsed.Attributes[0]
+	// RFC 4523 section 2.2: a CRL must be transferred with the ;binary option.
 	if !strings.HasSuffix(strings.ToLower(attribute), ";binary") {
 		attribute += ";binary"
 	}
+	q.attribute = attribute
 
-	// Add filter parentheses
-	// E.g. needed for AD-CS to prevent filter compile error
-	filter := parsed.Filter
-	if filter != "" && (!strings.HasPrefix(filter, "(") && !strings.HasSuffix(filter, ")")) {
-		filter = fmt.Sprintf("(%s)", filter)
-	}
-
-	defaultPort := ldap.DefaultLdapPort
-	if parsed.Scheme == ldapsScheme {
-		defaultPort = ldap.DefaultLdapsPort
-	}
-	ldapHost := fmt.Sprintf("%s://%s", parsed.Scheme, net.JoinHostPort(parsed.Host, cmp.Or(parsed.Port, defaultPort)))
-
-	var scope int
-	switch parsed.Scope {
-	case ldapScopeBase:
-		scope = ldap.ScopeBaseObject
-	case ldapScopeOne:
-		scope = ldap.ScopeSingleLevel
-	case ldapScopeSub:
-		scope = ldap.ScopeWholeSubtree
+	switch scope := strings.ToLower(parts[1]); scope {
+	case "", "base":
+		q.scope = ldap.ScopeBaseObject
+	case "one":
+		q.scope = ldap.ScopeSingleLevel
+	case "sub":
+		q.scope = ldap.ScopeWholeSubtree
 	default:
-		return nil, fmt.Errorf("invalid 'scope' parameter value: %s. Valid values are 'base', 'one', or 'sub'", parsed.Scope)
+		return ldapQuery{}, fmt.Errorf("invalid 'scope' parameter value: %s. Valid values are 'base', 'one', or 'sub'", scope)
 	}
 
-	return &ldapParams{
-		host:      ldapHost,
-		dn:        parsed.DN,
-		filter:    filter,
-		attribute: attribute,
-		scope:     scope,
-	}, nil
+	filter, err := url.PathUnescape(cmp.Or(parts[2], "(objectClass=*)"))
+	if err != nil {
+		return ldapQuery{}, fmt.Errorf("failed to decode filter: %w", err)
+	}
+	// AD CS leaves out the parentheses.
+	if !strings.HasPrefix(filter, "(") && !strings.HasSuffix(filter, ")") {
+		filter = "(" + filter + ")"
+	}
+	q.filter = filter
+
+	return q, nil
 }
 
-// Fetches CRL bytes from an LDAP endpoint.
-func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri string) (int64, []byte, error) {
-	var fetchable int64 = 0
-	params, err := prepareLdapParams(uri)
-	if err != nil {
-		return fetchable, nil, newPermanentFetchError(fmt.Errorf("failed to parse ldap uri: %w", err))
+// Dials here because go-ldap cannot dial with a context.
+func (q ldapQuery) dial(ctx context.Context) (*ldap.Conn, error) {
+	var dialer interface {
+		DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+	} = &net.Dialer{}
+	if q.tls {
+		dialer = &tls.Dialer{}
 	}
-
-	// Dial the LDAP server
-	conn, err := dialer.Dial(ctx, params.host)
+	netConn, err := dialer.DialContext(ctx, "tcp", q.addr)
 	if err != nil {
-		return fetchable, nil, newRetryableFetchError(fmt.Errorf("failed connecting to ldap server: %w", err))
+		return nil, err
+	}
+	conn := ldap.NewConn(netConn, q.tls)
+	conn.Start()
+
+	return conn, nil
+}
+
+func (q ldapQuery) fetch(ctx context.Context) (crlResponse, error) {
+	conn, err := q.dial(ctx)
+	if err != nil {
+		return crlResponse{}, fmt.Errorf("failed connecting to ldap server: %w", err)
 	}
 	defer conn.Close() //nolint:errcheck
 
@@ -264,38 +113,21 @@ func (f *realCrlFetcher) fetchLDAP(ctx context.Context, dialer ldapDialer, uri s
 	if deadline, ok := ctx.Deadline(); ok {
 		secondsLeft = int(math.Ceil(max(0, time.Until(deadline).Seconds())))
 	}
-
-	searchRequest := ldap.NewSearchRequest(
-		params.dn,
-		params.scope,
-		ldap.DerefAlways,
-		0,
-		secondsLeft,
-		false,
-		params.filter,
-		[]string{params.attribute},
-		nil,
-	)
-
-	sr, err := conn.Search(searchRequest)
+	result, err := conn.Search(ldap.NewSearchRequest(
+		q.dn, q.scope, ldap.DerefAlways, 0, secondsLeft, false, q.filter, []string{q.attribute}, nil))
 	if err != nil {
-		return fetchable, nil, newRetryableFetchError(fmt.Errorf("ldap search failed: %w", err))
+		return crlResponse{}, fmt.Errorf("ldap search failed: %w", err)
+	}
+	if len(result.Entries) == 0 {
+		return crlResponse{}, backoff.Permanent(fmt.Errorf("no entry found for DN: %s", q.dn))
 	}
 
-	// Check if any entries were found
-	if len(sr.Entries) == 0 {
-		return fetchable, nil, newPermanentFetchError(fmt.Errorf("no entry found for DN: %s", params.dn))
+	data := ldapAttributeValue(result.Entries[0], q.attribute)
+	if len(data) == 0 {
+		return crlResponse{}, backoff.Permanent(fmt.Errorf("attribute not found or is empty: %s", q.attribute))
 	}
 
-	// Extract the CRL data
-	crlBytes := ldapAttributeValue(sr.Entries[0], params.attribute)
-	if len(crlBytes) == 0 {
-		return fetchable, nil, newPermanentFetchError(fmt.Errorf("attribute not found or is empty: %s", params.attribute))
-	}
-
-	fetchable = 1
-
-	return fetchable, crlBytes, nil
+	return crlResponse{data: data}, nil
 }
 
 // Returns the value of the requested attribute,

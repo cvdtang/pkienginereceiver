@@ -13,8 +13,9 @@ type scrapeErrorTotals struct {
 
 // Records the scrape-global counters, which are final once collection finished.
 func (r *scrapeRun) recordGlobalMetrics(ts pcommon.Timestamp) {
-	r.mb.RecordPkiengineCrlCacheHitsDataPoint(ts, r.crls.cacheHits.Load())
-	r.mb.RecordPkiengineCrlCacheMissesDataPoint(ts, r.crls.cacheMisses.Load())
+	hits, misses := r.crls.cacheTotals()
+	r.mb.RecordPkiengineCrlCacheHitsDataPoint(ts, hits)
+	r.mb.RecordPkiengineCrlCacheMissesDataPoint(ts, misses)
 
 	r.mb.RecordPkiengineMountErrorsDataPoint(ts, r.errorTotals.mountErrors.Load())
 	r.mb.RecordPkiengineIssuerErrorsDataPoint(ts, r.errorTotals.issuerErrors.Load())

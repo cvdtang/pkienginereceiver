@@ -111,7 +111,7 @@ func createTestScrapeRun(t *testing.T) *scrapeRun {
 func TestScrapeTaskLimit(t *testing.T) {
 	t.Parallel()
 
-	_, crlDER := createTestCrlData(t)
+	crlDER := createTestCrlData(t)
 	_, issuerPEM := getTestCertDataWithOU(t, "Issuer", "CA")
 	_, leafPEM := getTestCertDataWithOU(t, testLeafCommonName, "App")
 
