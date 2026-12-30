@@ -18,7 +18,6 @@ fmt:
     terraform fmt -recursive .
 
 lint:
-    shellcheck scripts/*.sh
     golangci-lint run
     renovate-config-validator --strict .github/renovate.json
 
@@ -63,12 +62,6 @@ tf-cleanup:
     rm -rf terraform.tfstate terraform.tfstate.backup
 
 # OTEL collector build
-update:
-    rm -rf {{DIST_DIR}}
-    mkdir -p {{DIST_DIR}}
-    (cd {{DIST_DIR}} && go mod init otelcol-dev)
-    bash -x ./scripts/update.sh {{TARGET_VERSION}}
-
 run-oc:
     {{DIST_DIR}}/otelcol-dev --config ./test/collector-config.yaml
 
@@ -94,4 +87,4 @@ tidy-check:
 
 ci: tidy-check mdatagen lint test-long build-oc
 
-release: update ci
+release: ci

@@ -36,7 +36,6 @@
             renovate
 
             # Lint
-            shellcheck
             golangci-lint
           ];
         };
