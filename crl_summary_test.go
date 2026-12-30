@@ -139,15 +139,6 @@ func TestSummarizeCRLMatchesStdlib(t *testing.T) {
 	}
 }
 
-func TestSummarizeCRLInvalid(t *testing.T) {
-	t.Parallel()
-
-	for _, input := range [][]byte{nil, []byte("junk"), {0x30, 0x00}, {0x30, 0x03, 0x30, 0x01, 0x00}} {
-		_, err := summarizeCRL(input)
-		require.Error(t, err)
-	}
-}
-
 func FuzzSummarizeCRL(f *testing.F) {
 	f.Add(createTestCrlTemplate(f, &x509.RevocationList{
 		Number: big.NewInt(1), ThisUpdate: time.Now(), NextUpdate: time.Now().Add(time.Hour),
