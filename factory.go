@@ -44,14 +44,14 @@ func createDefaultConfig() component.Config {
 			Cache: cacheConfig{Enabled: true},
 		},
 		Auth: authConfig{
-			AuthType: "token",
-			AuthAppRole: authAppRole{
+			Type: "token",
+			AppRole: authAppRole{
 				MountPath: "approle",
 			},
-			AuthKubernetes: authKubernetes{
+			Kubernetes: authKubernetes{
 				MountPath: "kubernetes",
 			},
-			AuthJWT: authJWT{
+			JWT: authJWT{
 				MountPath: "jwt",
 			},
 		},
@@ -66,7 +66,6 @@ func createMetricsReceiver(_ context.Context, settings receiver.Settings, cfg co
 	pki := newPkiEngineScraper(rCfg, settings)
 	s, err := scraper.NewMetrics(
 		pki.scrape,
-		scraper.WithStart(pki.start),
 		scraper.WithShutdown(pki.shutdown),
 	)
 	if err != nil {

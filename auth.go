@@ -2,6 +2,7 @@ package pkienginereceiver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -20,40 +21,45 @@ const (
 )
 
 type authMethod interface {
+	validate() error
 	// Performs the authentication against the client.
 	authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error)
 }
 
 type authConfig struct {
-	AuthType       string         `mapstructure:"type"`
-	AuthToken      authToken      `mapstructure:"token"`
-	AuthAppRole    authAppRole    `mapstructure:"approle"`
-	AuthKubernetes authKubernetes `mapstructure:"kubernetes"`
-	AuthJWT        authJWT        `mapstructure:"jwt"`
-}
-
-func (cfg *authConfig) supportedMethods() []string {
-	return []string{authTypeToken, authTypeAppRole, authTypeKubernetes, authTypeJWT}
+	Type       string         `mapstructure:"type"`
+	Token      authToken      `mapstructure:"token"`
+	AppRole    authAppRole    `mapstructure:"approle"`
+	Kubernetes authKubernetes `mapstructure:"kubernetes"`
+	JWT        authJWT        `mapstructure:"jwt"`
 }
 
 // Returns the configured authentication implementation.
 func (cfg *authConfig) authMethod() (authMethod, error) {
-	switch cfg.AuthType {
+	switch cfg.Type {
 	case authTypeToken:
-		return &cfg.AuthToken, nil
+		return &cfg.Token, nil
 	case authTypeAppRole:
-		return &cfg.AuthAppRole, nil
+		return &cfg.AppRole, nil
 	case authTypeKubernetes:
-		return &cfg.AuthKubernetes, nil
+		return &cfg.Kubernetes, nil
 	case authTypeJWT:
-		return &cfg.AuthJWT, nil
+		return &cfg.JWT, nil
 	}
 
-	return nil, fmt.Errorf("unsupported auth method")
+	return nil, fmt.Errorf("got unsupported auth type: '%s'", cfg.Type)
 }
 
 type authToken struct {
 	Token configopaque.String `mapstructure:"token"`
+}
+
+func (cfg *authToken) validate() error {
+	if cfg.Token == "" {
+		return errors.New("token auth no token specified")
+	}
+
+	return nil
 }
 
 func (cfg *authToken) authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error) {
@@ -89,6 +95,17 @@ type authAppRole struct {
 	MountPath string              `mapstructure:"mount_path"`
 }
 
+func (cfg *authAppRole) validate() error {
+	if cfg.RoleID == "" {
+		return errors.New("approle auth no role id specified")
+	}
+	if cfg.SecretID == "" {
+		return errors.New("approle auth no secret id specified")
+	}
+
+	return nil
+}
+
 func (cfg *authAppRole) authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error) {
 	secretID := &approle.SecretID{FromString: string(cfg.SecretID)}
 
@@ -119,6 +136,14 @@ type authKubernetes struct {
 	ServiceAccountToken     configopaque.String `mapstructure:"service_account_token"`
 	ServiceAccountTokenPath string              `mapstructure:"service_account_token_path"`
 	MountPath               string              `mapstructure:"mount_path"`
+}
+
+func (cfg *authKubernetes) validate() error {
+	if cfg.RoleName == "" {
+		return errors.New("kubernetes auth no role specified")
+	}
+
+	return nil
 }
 
 func (cfg *authKubernetes) authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error) {
@@ -155,6 +180,17 @@ type authJWT struct {
 	Token     configopaque.String `mapstructure:"token"`
 	TokenPath string              `mapstructure:"token_path"`
 	MountPath string              `mapstructure:"mount_path"`
+}
+
+func (cfg *authJWT) validate() error {
+	if cfg.RoleName == "" {
+		return errors.New("jwt auth no role specified")
+	}
+	if cfg.Token == "" && cfg.TokenPath == "" {
+		return errors.New("jwt auth no token or path specified")
+	}
+
+	return nil
 }
 
 func (cfg *authJWT) authenticate(ctx context.Context, client *vaultapi.Client) (*vaultapi.Secret, error) {

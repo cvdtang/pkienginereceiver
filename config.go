@@ -72,8 +72,12 @@ func (c *config) validate() error {
 	}
 	c.compiledRegex = re
 
-	if !slices.Contains(c.Auth.supportedMethods(), c.Auth.AuthType) {
-		return fmt.Errorf("got unsupported auth type: '%s'", c.Auth.AuthType)
+	method, err := c.Auth.authMethod()
+	if err != nil {
+		return err
+	}
+	if err := method.validate(); err != nil {
+		return err
 	}
 
 	if c.ConcurrencyLimit < 0 {
@@ -85,32 +89,6 @@ func (c *config) validate() error {
 	if c.Crl.Retries < 0 {
 		return fmt.Errorf("crl retries must be greater than or equal to 0")
 	}
-
-	switch c.Auth.AuthType {
-	case authTypeToken:
-		if c.Auth.AuthToken.Token == "" {
-			return fmt.Errorf("token auth no token specified")
-		}
-	case authTypeAppRole:
-		if c.Auth.AuthAppRole.RoleID == "" {
-			return fmt.Errorf("approle auth no role id specified")
-		}
-		if c.Auth.AuthAppRole.SecretID == "" {
-			return fmt.Errorf("approle auth no secret id specified")
-		}
-	case authTypeKubernetes:
-		if c.Auth.AuthKubernetes.RoleName == "" {
-			return fmt.Errorf("kubernetes auth no role specified")
-		}
-	case authTypeJWT:
-		if c.Auth.AuthJWT.RoleName == "" {
-			return fmt.Errorf("jwt auth no role specified")
-		}
-		if c.Auth.AuthJWT.Token == "" && c.Auth.AuthJWT.TokenPath == "" {
-			return fmt.Errorf("jwt auth no token or path specified")
-		}
-	}
-
 	if c.Crl.RetryInterval < 0 {
 		return fmt.Errorf("crl retry interval must be greater than or equal to 0")
 	}

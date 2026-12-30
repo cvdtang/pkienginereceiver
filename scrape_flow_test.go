@@ -64,7 +64,6 @@ func TestScrapeBoundsLeafCertificateReads(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}).Return(&certificateData{Certificate: string(leafCertPEM)}, nil)
 
-	require.NoError(t, scraper.start(ctx, newMdatagenNopHost()))
 	metrics, err := scraper.scrape(ctx)
 	require.NoError(t, err)
 	require.NoError(t, scraper.shutdown(ctx))
@@ -82,7 +81,7 @@ func TestScrapeRunStopsOnCancelledContext(t *testing.T) {
 	cancel()
 
 	scraper, _ := createTestScraper(t)
-	run := newScrapeRun(scraper, scraper.secretStore)
+	run := newScrapeRun(scraper, scraper.session.store)
 
 	done := make(chan []mountOutput)
 	go func() { done <- run.collect(ctx, []string{"a/", "b/"}) }()
@@ -105,7 +104,7 @@ func createTestScrapeRun(t *testing.T) *scrapeRun {
 		cfg.Leaf.Enabled = true
 	})
 
-	return newScrapeRun(scraper, scraper.secretStore)
+	return newScrapeRun(scraper, scraper.session.store)
 }
 
 // Ensures a scrape never exceeds the task limit and cannot deadlock.
@@ -160,7 +159,6 @@ func TestScrapeTaskLimit(t *testing.T) {
 				Return(&certificateData{Certificate: string(leafPEM)}, nil)
 
 			ctx := scrapeTestCtx(t)
-			require.NoError(t, scraper.start(ctx, newMdatagenNopHost()))
 			done := make(chan error, 1)
 			go func() {
 				_, err := scraper.scrape(ctx)

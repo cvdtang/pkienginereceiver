@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 
+	"github.com/cenkalti/backoff/v7"
 	vaultapi "github.com/hashicorp/vault/api"
 )
 
@@ -86,7 +87,7 @@ type mountData struct {
 
 // Performs a Vault API request and decodes the response `data` field into T.
 // It returns nil without an error for 404 and empty responses, preserving the SDK semantics.
-func vaultRequest[T any](ctx context.Context, v *vault, method string, requestPath string) (*T, error) {
+func (v *vault) request[T any](ctx context.Context, method string, requestPath string) (*T, error) {
 	var response struct {
 		Data *T `json:"data"`
 	}
@@ -113,48 +114,30 @@ func (v *vault) rawLogical(ctx context.Context, method string, requestPath strin
 	ctx, cancel := context.WithTimeout(ctx, v.requestTimeout)
 	defer cancel()
 
-	for {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-
+	return backoff.Retry(ctx, func() (bool, error) {
 		resp, err := v.rawRequest(ctx, method, requestPath)
 		if resp == nil {
-			return false, err
+			return false, backoff.Permanent(err)
 		}
-
-		// Rate limited: wait the server-specified duration and re-issue.
-		// Drain and close the response body before sleeping so the connection
-		// can be reused instead of being held open for the wait.
-		if resp.StatusCode == http.StatusTooManyRequests {
-			drainAndClose(resp.Body)
-
-			if sleepCtx(ctx, retryWait(resp.Header)) {
-				continue
-			}
-
-			return false, ctx.Err()
-		}
-
+		// Drained so the connection can be reused, which the SDK only does for errors.
 		defer drainAndClose(resp.Body)
 
-		if resp.StatusCode == http.StatusNotFound {
+		switch {
+		case resp.StatusCode == http.StatusTooManyRequests:
+			return false, backoff.RetryAfter(retryWait(resp.Header), err)
+		case resp.StatusCode == http.StatusNotFound:
+			return false, nil
+		case err != nil:
+			return false, backoff.Permanent(err)
+		}
+
+		err = decode(resp.Body)
+		if errors.Is(err, io.EOF) {
 			return false, nil
 		}
-		if err != nil {
-			return false, err
-		}
 
-		if err := decode(resp.Body); err != nil {
-			if errors.Is(err, io.EOF) {
-				return false, nil
-			}
-
-			return false, err
-		}
-
-		return true, nil
-	}
+		return err == nil, backoff.Permanent(err)
+	}, backoff.WithMaxElapsedTime(0))
 }
 
 func drainAndClose(body io.ReadCloser) {
@@ -178,19 +161,19 @@ func (v *vault) rawRequest(ctx context.Context, method string, requestPath strin
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#read-cluster-configuration
 func (v *vault) readClusterConfiguration(ctx context.Context, mount string) (*clusterConfigData, error) {
-	return vaultRequest[clusterConfigData](ctx, v, http.MethodGet, path.Join(mount, "config/cluster"))
+	return v.request[clusterConfigData](ctx, http.MethodGet, path.Join(mount, "config/cluster"))
 }
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#read-urls
 func (v *vault) readURLConfiguration(ctx context.Context, mount string) (*urlConfigData, error) {
-	return vaultRequest[urlConfigData](ctx, v, http.MethodGet, path.Join(mount, "config/urls"))
+	return v.request[urlConfigData](ctx, http.MethodGet, path.Join(mount, "config/urls"))
 }
 
 // Call secret store to list mounts, only return mounts of type `pki`.
 //
 // API: https://developer.hashicorp.com/vault/api-docs/system/mounts
 func (v *vault) listMountPathsTypePki(ctx context.Context) ([]string, error) {
-	mounts, err := vaultRequest[map[string]mountData](ctx, v, http.MethodGet, "sys/mounts")
+	mounts, err := v.request[map[string]mountData](ctx, http.MethodGet, "sys/mounts")
 	if err != nil {
 		return nil, fmt.Errorf("error listing mounts: %w", err)
 	}
@@ -214,7 +197,7 @@ func (v *vault) listMountPathsTypePki(ctx context.Context) ([]string, error) {
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#list-issuers
 func (v *vault) listIssuers(ctx context.Context, mount string) ([]issuerRef, error) {
-	list, err := vaultRequest[issuerListData](ctx, v, httpMethodList, path.Join(mount, "issuers"))
+	list, err := v.request[issuerListData](ctx, httpMethodList, path.Join(mount, "issuers"))
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +218,7 @@ func (v *vault) listIssuers(ctx context.Context, mount string) ([]issuerRef, err
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#read-issuer
 func (v *vault) readIssuer(ctx context.Context, mount string, id string) (*issuerData, error) {
-	return vaultRequest[issuerData](ctx, v, http.MethodGet, path.Join(mount, "issuer", id))
+	return v.request[issuerData](ctx, http.MethodGet, path.Join(mount, "issuer", id))
 }
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#list-certificates
@@ -245,12 +228,12 @@ func (v *vault) listCertificates(ctx context.Context, mount string) ([]string, e
 
 // API: https://developer.hashicorp.com/vault/api-docs/secret/pki#read-certificate
 func (v *vault) readCertificate(ctx context.Context, mount string, serial string) (*certificateData, error) {
-	return vaultRequest[certificateData](ctx, v, http.MethodGet, path.Join(mount, "cert", serial))
+	return v.request[certificateData](ctx, http.MethodGet, path.Join(mount, "cert", serial))
 }
 
 // Lists keys, returning an empty list when the path does not exist.
 func (v *vault) list(ctx context.Context, requestPath string) ([]string, error) {
-	keys, err := vaultRequest[listData](ctx, v, httpMethodList, requestPath)
+	keys, err := v.request[listData](ctx, httpMethodList, requestPath)
 	if err != nil {
 		return nil, err
 	}

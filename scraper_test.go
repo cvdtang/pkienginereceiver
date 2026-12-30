@@ -41,7 +41,7 @@ func createTestScraperWithConfig(t *testing.T, configure func(cfg *config)) (*pk
 
 	f := NewFactory()
 	cfg := f.CreateDefaultConfig().(*config)
-	cfg.Auth.AuthToken.Token = "test-token"
+	cfg.Auth.Token.Token = "test-token"
 	if configure != nil {
 		configure(cfg)
 	}
@@ -49,7 +49,7 @@ func createTestScraperWithConfig(t *testing.T, configure func(cfg *config)) (*pk
 
 	scraper := newPkiEngineScraper(cfg, receivertest.NewNopSettings(metadata.Type))
 	mockSecretStore := newMocksecretStore(t)
-	scraper.secretStore = mockSecretStore
+	scraper.session.store = mockSecretStore
 
 	scraper.logger = zap.NewNop()
 
@@ -72,9 +72,6 @@ func TestScrapeErrListingMounts(t *testing.T) {
 	scraper, mockSecretStore := createTestScraper(t)
 	mockSecretStore.On("listMountPathsTypePki", ctx).Return(nil, errTest)
 
-	err := scraper.start(ctx, newMdatagenNopHost())
-	require.NoError(t, err)
-
 	metrics, err := scraper.scrape(ctx)
 
 	require.EqualError(t, err, "failed to list pki mounts: "+testError)
@@ -88,10 +85,6 @@ func TestScrapeNoMounts(t *testing.T) {
 	scraper, mockSecretStore := createTestScraper(t)
 
 	mockSecretStore.On("listMountPathsTypePki", ctx).Return([]string{}, nil)
-
-	err := scraper.start(ctx, newMdatagenNopHost())
-
-	require.NoError(t, err)
 
 	metrics, err := scraper.scrape(ctx)
 
@@ -169,10 +162,7 @@ func TestScrapeSkipsCertificateListWhenDisabled(t *testing.T) {
 	mockSecretStore.On("readURLConfiguration", ctx, testMountPath).Return(&urlConfigData{}, nil)
 	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil)
 
-	err := scraper.start(ctx, newMdatagenNopHost())
-	require.NoError(t, err)
-
-	_, err = scraper.scrape(ctx)
+	_, err := scraper.scrape(ctx)
 	require.NoError(t, err)
 
 	mockSecretStore.AssertNotCalled(t, "listCertificates", ctx, testMountPath)
