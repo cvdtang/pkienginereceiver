@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,4 +73,24 @@ func createTestCrlData(t *testing.T) []byte {
 	require.NotEmpty(t, testCrlDER)
 
 	return append([]byte(nil), testCrlDER...)
+}
+
+// Ensures the cache keeps unreferenced CRLs for crlCacheRetainScrapes scrapes,
+// as a scrape cut short cannot tell an unreferenced CRL from an unreached one.
+func TestCRLCacheRetention(t *testing.T) {
+	t.Parallel()
+
+	cache := newCRLCache(true)
+	cache.update(map[string]crl{
+		"a": {status: crlProcessed},
+		"b": {status: crlProcessed},
+	})
+	for range crlCacheRetainScrapes - 1 {
+		cache.update(map[string]crl{"a": {status: crlFetchFailed}})
+	}
+	assert.Contains(t, cache.entries, "b")
+
+	cache.update(map[string]crl{"a": {status: crlFetchFailed}})
+	assert.NotContains(t, cache.entries, "b")
+	assert.Equal(t, crlProcessed, cache.get("a").status, "a failed fetch keeps the CRL")
 }

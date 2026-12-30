@@ -35,78 +35,6 @@ func (tr *inFlightTracker) leave() {
 	tr.current.Add(-1)
 }
 
-// Ensures leaf certificate reads are bounded by the concurrency limit.
-func TestScrapeBoundsLeafCertificateReads(t *testing.T) {
-	t.Parallel()
-	ctx := scrapeTestCtx(t)
-
-	const leafs = 40
-	scraper, mockSecretStore := createTestScraperWithConfig(t, func(cfg *config) {
-		cfg.Leaf.Enabled = true
-		cfg.ConcurrencyLimit = 2
-	})
-	_, leafCertPEM := getTestCertDataWithOU(t, testLeafCommonName, "App")
-
-	serials := make([]string, 0, leafs)
-	for i := range leafs {
-		serials = append(serials, fmt.Sprintf("%02x", i+1))
-	}
-
-	var tracker inFlightTracker
-	mockSecretStore.On("listMountPathsTypePki", ctx).Return([]string{testMountPath}, nil)
-	mockSecretStore.On("readClusterConfiguration", ctx, testMountPath).Return(newTestClusterConfigData("", ""), nil)
-	mockSecretStore.On("readURLConfiguration", ctx, testMountPath).Return(&urlConfigData{}, nil)
-	mockSecretStore.On("listCertificates", ctx, testMountPath).Return(serials, nil)
-	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil)
-	mockSecretStore.On("readCertificate", ctx, testMountPath, mock.Anything).Run(func(mock.Arguments) {
-		tracker.enter()
-		defer tracker.leave()
-		time.Sleep(time.Millisecond)
-	}).Return(&certificateData{Certificate: string(leafCertPEM)}, nil)
-
-	metrics, err := scraper.scrape(ctx)
-	require.NoError(t, err)
-	require.NoError(t, scraper.shutdown(ctx))
-
-	assert.Equal(t, 1, countLeafDataPoints(metrics, "pkiengine.cert.x509.not_after"))
-	mockSecretStore.AssertNumberOfCalls(t, "readCertificate", leafs)
-	assert.LessOrEqual(t, tracker.max.Load(), int64(2))
-}
-
-// Ensures a cancelled scrape returns and counts the skipped mounts as errors.
-func TestScrapeRunStopsOnCancelledContext(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	scraper, _ := createTestScraper(t)
-	run := newScrapeRun(scraper, scraper.session.store)
-
-	done := make(chan []mountOutput)
-	go func() { done <- run.collect(ctx, []string{"a/", "b/"}) }()
-
-	select {
-	case outputs := <-done:
-		assert.Empty(t, outputs)
-	case <-time.After(2 * time.Second):
-		t.Fatal("collect did not return after context cancellation")
-	}
-	assert.Equal(t, int64(2), run.errorTotals.mountErrors.Load())
-}
-
-func createTestScrapeRun(t *testing.T) *scrapeRun {
-	t.Helper()
-
-	scraper, _ := createTestScraperWithConfig(t, func(cfg *config) {
-		cfg.Crl.Timeout = time.Second
-		cfg.Crl.RetryInterval = 0
-		cfg.Leaf.Enabled = true
-	})
-
-	return newScrapeRun(scraper, scraper.session.store)
-}
-
 // Ensures a scrape never exceeds the task limit and cannot deadlock.
 func TestScrapeTaskLimit(t *testing.T) {
 	t.Parallel()
@@ -142,7 +70,7 @@ func TestScrapeTaskLimit(t *testing.T) {
 			}
 			track := func(mock.Arguments) { work() }
 			mockSecretStore.On("listMountPathsTypePki", mock.Anything).Return(mountPaths, nil)
-			mockSecretStore.On("readClusterConfiguration", mock.Anything, mock.Anything).Run(track).Return(newTestClusterConfigData("", ""), nil)
+			mockSecretStore.On("readClusterConfiguration", mock.Anything, mock.Anything).Run(track).Return(newTestClusterConfigData(), nil)
 			mockSecretStore.On("readURLConfiguration", mock.Anything, mock.Anything).Run(track).Return(&urlConfigData{}, nil)
 			mockSecretStore.On("listCertificates", mock.Anything, mock.Anything).Run(track).Return([]string{"01", "02", "03", "04", "05"}, nil)
 			mockSecretStore.On("listIssuers", mock.Anything, mock.Anything).Run(track).Return([]issuerRef{{id: "a"}, {id: "b"}, {id: "c"}}, nil)

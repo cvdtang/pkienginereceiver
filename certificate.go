@@ -2,182 +2,148 @@ package pkienginereceiver
 
 import (
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
-	"fmt"
+	"errors"
 	"math/big"
-	"sort"
+	"slices"
 	"strings"
 	"time"
+	"unique"
+
+	"github.com/hashicorp/vault/sdk/helper/certutil"
+	"go.opentelemetry.io/collector/pdata/pcommon"
+	"go.uber.org/zap"
 
 	"github.com/cvdtang/pkienginereceiver/internal/metadata"
-	"go.opentelemetry.io/collector/pdata/pcommon"
 )
 
-type certificateMetrics struct {
-	ts               pcommon.Timestamp
-	notAfterMinutes  int64
-	notBeforeMinutes int64
-}
+// Values of an issuer or leaf certificate, kept across scrapes for leafs.
+type certificate struct {
+	serial    string
+	issuerCN  string
+	subjectCN string
 
-// Subject attributes of the certificate pre-converted to the slice representation used by the metrics builder.
-type certSubjectAttributes struct {
 	country            []any
 	organization       []any
 	organizationalUnit []any
 	san                []any
+
+	notBefore int64 // Unix seconds.
+	notAfter  int64 // Unix seconds.
+
+	// CRL distribution points and Freshest CRL extensions.
+	crls crlURLs
 }
 
-type certificate struct {
-	cert      *x509.Certificate
-	serial    string
-	issuerCN  string
-	subjectCN string
-	metrics   certificateMetrics
-	subject   certSubjectAttributes
-}
-
-// Parses PEM/DER certificate data and builds an immutable, ready-to-emit value.
-func newCertificate(certData string) (certificate, error) {
-	cert, err := parseCertificate([]byte(certData))
+// Parses a PEM or DER encoded certificate.
+func parseCertificate(logger *zap.Logger, data string) (certificate, error) {
+	if data == "" {
+		return certificate{}, errors.New("certificate attribute is empty or invalid")
+	}
+	der := []byte(data)
+	if block, _ := pem.Decode(der); block != nil {
+		der = block.Bytes
+	}
+	crt, err := x509.ParseCertificate(der)
 	if err != nil {
 		return certificate{}, err
 	}
 
-	return certificate{
-		cert:      cert,
-		serial:    serialToColonHex(cert.SerialNumber),
-		issuerCN:  cert.Issuer.CommonName,
-		subjectCN: cert.Subject.CommonName,
-		metrics:   certificateMetricsAt(time.Now(), cert.NotAfter, cert.NotBefore),
-		subject:   collectSubjectAttributes(cert),
-	}, nil
-}
-
-// Decodes certificate data, supporting PEM and DER encoding.
-func parseCertificate(data []byte) (*x509.Certificate, error) {
-	block, _ := pem.Decode(data)
-	if block != nil {
-		data = block.Bytes
-	}
-
-	cert, err := x509.ParseCertificate(data)
+	delta, err := certutil.ParseDeltaCRLExtension(crt)
 	if err != nil {
-		return nil, err
+		logger.Warn("failed parsing delta CRL extension", zap.Error(err))
 	}
 
-	return cert, nil
-}
-
-// Returns all Subject Alternative Name (SAN) entries of the certificate as a sorted string slice.
-func certSANs(crt *x509.Certificate) []string {
-	san := make([]string, 0, len(crt.DNSNames)+len(crt.IPAddresses)+len(crt.EmailAddresses)+len(crt.URIs))
-	san = append(san, crt.DNSNames...)
+	san := slices.Concat(crt.DNSNames, crt.EmailAddresses)
 	for _, ip := range crt.IPAddresses {
 		san = append(san, ip.String())
 	}
-	san = append(san, crt.EmailAddresses...)
-	for _, u := range crt.URIs {
-		san = append(san, u.String())
+	for _, uri := range crt.URIs {
+		san = append(san, uri.String())
 	}
-	sort.Strings(san)
+	slices.Sort(san)
 
-	return san
+	return certificate{
+		serial:             formatSerial(crt.SerialNumber.Bytes()),
+		issuerCN:           intern(crt.Issuer.CommonName),
+		subjectCN:          crt.Subject.CommonName,
+		country:            anySlice(crt.Subject.Country),
+		organization:       anySlice(crt.Subject.Organization),
+		organizationalUnit: anySlice(crt.Subject.OrganizationalUnit),
+		san:                anySlice(san),
+		notBefore:          crt.NotBefore.Unix(),
+		notAfter:           crt.NotAfter.Unix(),
+		crls:               crlURLs{base: internAll(crt.CRLDistributionPoints), delta: internAll(delta)},
+	}, nil
 }
 
-// Computes the metric values relative to now.
-func certificateMetricsAt(now, notAfter, notBefore time.Time) certificateMetrics {
-	return certificateMetrics{
-		ts:               pcommon.NewTimestampFromTime(now),
-		notAfterMinutes:  minutesUntil(now, notAfter),
-		notBeforeMinutes: minutesUntil(now, notBefore),
-	}
+// issuerID is empty for leafs.
+func (c *certificate) record(mb *metadata.MetricsBuilder, now time.Time, certType metadata.AttributeCertType, mount, issuerID string) {
+	ts := pcommon.NewTimestampFromTime(now)
+	mb.RecordPkiengineCertX509NotAfterDataPoint(ts, minutesUntil(now, time.Unix(c.notAfter, 0)),
+		certType, c.issuerCN, c.serial, c.subjectCN, c.country, c.organization, c.organizationalUnit, c.san, mount, issuerID)
+	mb.RecordPkiengineCertX509NotBeforeDataPoint(ts, minutesUntil(now, time.Unix(c.notBefore, 0)),
+		certType, c.issuerCN, c.serial, c.subjectCN, c.country, c.organization, c.organizationalUnit, c.san, mount, issuerID)
 }
 
-// Converts the subject and SAN fields to the slice attributes used by the cert metrics.
-func collectSubjectAttributes(crt *x509.Certificate) certSubjectAttributes {
-	return certSubjectAttributes{
-		country:            toAnySlice(crt.Subject.Country),
-		organization:       toAnySlice(crt.Subject.Organization),
-		organizationalUnit: toAnySlice(crt.Subject.OrganizationalUnit),
-		san:                toAnySlice(certSANs(crt)),
-	}
-}
-
-// Converts a certificate serial number to a colon-separated hexadecimal string (e.g. "aa:bb:cc").
-func serialToColonHex(serial *big.Int) string {
-	b := serial.Bytes()
-	hex := make([]string, len(b))
-	for i, v := range b {
-		hex[i] = fmt.Sprintf("%02x", v)
+// Converts an absolute time to the whole minutes remaining from now.
+func minutesUntil(now, t time.Time) int64 {
+	d := t.Sub(now)
+	minutes := int64(d / time.Minute)
+	if d < 0 && d%time.Minute != 0 {
+		minutes--
 	}
 
-	return strings.Join(hex, ":")
+	return minutes
 }
 
-// Parses a serial string as hexadecimal and returns it in colon-separated lowercase form.
-func normalizeCertificateSerial(serial string) (string, bool) {
-	parsed := strings.TrimSpace(serial)
-	parsed = strings.ReplaceAll(parsed, ":", "")
-	serialInt, ok := big.NewInt(0).SetString(parsed, 16)
-	if !ok {
+// Formats serial bytes as colon-separated lowercase hexadecimal.
+func formatSerial(serial []byte) string {
+	const digits = "0123456789abcdef"
+	if len(serial) == 0 {
+		return ""
+	}
+	b := make([]byte, 0, len(serial)*3)
+	for _, v := range serial {
+		b = append(b, digits[v>>4], digits[v&0xf], ':')
+	}
+
+	return string(b[:len(b)-1])
+}
+
+// Converts a hexadecimal serial to the format of formatSerial.
+func normalizeSerial(serial string) (string, bool) {
+	digits := strings.ReplaceAll(strings.TrimSpace(serial), ":", "")
+	if len(digits)%2 == 1 {
+		digits = "0" + digits
+	}
+	raw, err := hex.DecodeString(digits)
+	if err != nil || len(raw) == 0 {
 		return "", false
 	}
 
-	return serialToColonHex(serialInt), true
+	return formatSerial(new(big.Int).SetBytes(raw).Bytes()), true
 }
 
-// Emits the metrics for this certificate.
-//
-// When certType is AttributeCertTypeLeaf, callers must pass an empty issuerId.
-func (c certificate) emit(mb *metadata.MetricsBuilder, certType metadata.AttributeCertType, mount, issuerId string) {
-	emitCertificate(mb, c.metrics, certType, c.issuerCN, c.serial, c.subjectCN, c.subject, mount, issuerId)
+// Shares the memory of values that repeat across leafs.
+func intern(value string) string {
+	return unique.Make(value).Value()
 }
 
-func emitCertificate(
-	mb *metadata.MetricsBuilder,
-	metrics certificateMetrics,
-	certType metadata.AttributeCertType,
-	issuerCN, serial, subjectCN string,
-	subject certSubjectAttributes,
-	mount, issuerId string,
-) {
-	mb.RecordPkiengineCertX509NotAfterDataPoint(
-		metrics.ts,
-		metrics.notAfterMinutes,
-		certType,
-		issuerCN,
-		serial,
-		subjectCN,
-		subject.country,
-		subject.organization,
-		subject.organizationalUnit,
-		subject.san,
-		mount,
-		issuerId,
-	)
-
-	mb.RecordPkiengineCertX509NotBeforeDataPoint(
-		metrics.ts,
-		metrics.notBeforeMinutes,
-		certType,
-		issuerCN,
-		serial,
-		subjectCN,
-		subject.country,
-		subject.organization,
-		subject.organizationalUnit,
-		subject.san,
-		mount,
-		issuerId,
-	)
-}
-
-// Converts a []string value into a []any.
-func toAnySlice(values []string) []any {
-	attrs := make([]any, 0, len(values))
-	for _, value := range values {
-		attrs = append(attrs, value)
+func internAll(values []string) []string {
+	for i, value := range values {
+		values[i] = intern(value)
 	}
 
-	return attrs
+	return values
+}
+
+func anySlice(values []string) []any {
+	converted := make([]any, len(values))
+	for i, value := range values {
+		converted[i] = value
+	}
+
+	return converted
 }

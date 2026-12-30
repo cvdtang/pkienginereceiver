@@ -63,7 +63,7 @@ func createMetricsReceiver(_ context.Context, settings receiver.Settings, cfg co
 	if err := rCfg.validate(); err != nil {
 		return nil, err
 	}
-	pki := newPkiEngineScraper(rCfg, settings)
+	pki := newPkiScraper(rCfg, settings)
 	s, err := scraper.NewMetrics(
 		pki.scrape,
 		scraper.WithShutdown(pki.shutdown),

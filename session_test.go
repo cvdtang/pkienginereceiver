@@ -77,7 +77,7 @@ func TestScrapeLoginEndsWithScrapeContext(t *testing.T) {
 	cfg := createDefaultConfig().(*config)
 	cfg.Address = server.URL
 	cfg.Auth.Token.Token = "test-token"
-	scraper := newPkiEngineScraper(cfg, receivertest.NewNopSettings(metadata.Type))
+	scraper := newPkiScraper(cfg, receivertest.NewNopSettings(metadata.Type))
 	defer func() { assert.NoError(t, scraper.shutdown(t.Context())) }()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)

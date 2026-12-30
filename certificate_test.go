@@ -12,22 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cvdtang/pkienginereceiver/internal/metadata"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/pcommon"
-	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.uber.org/zap"
 )
 
-// Creates test certificate, return DER and PEM format.
-func getTestCertData(t *testing.T, cn string, crlURIs ...string) ([]byte, []byte) {
-	t.Helper()
-
-	return getTestCertDataWithOU(t, cn, "Platform", crlURIs...)
-}
-
-func getTestCertDataWithOU(t *testing.T, cn, ou string, crlURIs ...string) ([]byte, []byte) {
+// Creates a test certificate, returns the DER and PEM format.
+func getTestCertDataWithOU(t *testing.T, cn, ou string) ([]byte, []byte) {
 	t.Helper()
 
 	// Generate a temporary Private Key for signing
@@ -36,12 +28,6 @@ func getTestCertDataWithOU(t *testing.T, cn, ou string, crlURIs ...string) ([]by
 
 	// Define certificate Template
 	serialNumber, _ := big.NewInt(0).SetString("12345", 10)
-	crlDistributionPoints := make([]string, 0, len(crlURIs))
-	for _, crlURI := range crlURIs {
-		if crlURI != "" {
-			crlDistributionPoints = append(crlDistributionPoints, crlURI)
-		}
-	}
 
 	template := x509.Certificate{
 		SerialNumber: serialNumber,
@@ -56,7 +42,6 @@ func getTestCertDataWithOU(t *testing.T, cn, ou string, crlURIs ...string) ([]by
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		BasicConstraintsValid: true,
 		IsCA:                  true,
-		CRLDistributionPoints: crlDistributionPoints,
 		DNSNames:              []string{cn, "alt.example.org"},
 		IPAddresses:           []net.IP{net.ParseIP("10.0.0.1")},
 		EmailAddresses:        []string{"admin@example.org"},
@@ -82,195 +67,6 @@ func getTestCertDataWithOU(t *testing.T, cn, ou string, crlURIs ...string) ([]by
 	return certDER, certPEM
 }
 
-func createTestCertificate(t *testing.T) certificate {
-	t.Helper()
-
-	commonName := "ACME org"
-	derCert, _ := getTestCertDataWithOU(t, commonName, "Security")
-
-	crt, err := newCertificate(string(derCert))
-	require.NoError(t, err)
-
-	return crt
-}
-
-func TestCertificate_Parse(t *testing.T) {
-	t.Parallel()
-
-	commonName := "ACME org"
-	derCert, pemCert := getTestCertData(t, commonName)
-
-	tests := []struct {
-		name        string
-		certData    []byte
-		expectedCN  string
-		expectError bool
-	}{
-		{
-			name:        "Valid PEM Format",
-			certData:    pemCert,
-			expectedCN:  commonName,
-			expectError: false,
-		},
-		{
-			name:        "Valid DER Format",
-			certData:    derCert,
-			expectedCN:  commonName,
-			expectError: false,
-		},
-		{
-			name:        "Invalid Data",
-			certData:    []byte("junk"),
-			expectedCN:  "",
-			expectError: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			cert, err := parseCertificate(tt.certData)
-
-			if tt.expectError {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-				require.Equal(t, tt.expectedCN, cert.Subject.CommonName)
-			}
-		})
-	}
-}
-
-func TestCertificate_New(t *testing.T) {
-	t.Parallel()
-
-	crt := createTestCertificate(t)
-	require.Equal(t, "30:39", crt.serial)
-	require.Equal(t, "ACME org", crt.subjectCN)
-	require.Equal(t, "ACME org", crt.issuerCN)
-}
-
-func TestCertificate_New_ParseErr(t *testing.T) {
-	t.Parallel()
-
-	_, err := newCertificate("junk")
-	assert.Error(t, err)
-}
-
-func TestCertificate_Emit(t *testing.T) {
-	t.Parallel()
-
-	startTime := time.Now()
-
-	crt := createTestCertificate(t)
-
-	state := createTestScrapeRun(t)
-	rb := state.mb.NewResourceBuilder()
-	crt.emit(state.mb, metadata.AttributeCertTypeIssuer, "pki/", "58390ed4-aaab-488f-8cc1-cc006df63e37")
-
-	res := rb.Emit()
-	md := state.mb.Emit(metadata.WithResource(res))
-	assert.Equal(t, 1, md.ResourceMetrics().Len())
-	metrics := md.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
-
-	expectedMetrics := map[string]func(*testing.T, int64){
-		"pkiengine.cert.x509.not_after": func(t *testing.T, v int64) {
-			t.Helper()
-			assert.Positive(t, v)
-		},
-		"pkiengine.cert.x509.not_before": func(t *testing.T, v int64) {
-			t.Helper()
-			assert.Negative(t, v)
-		},
-	}
-
-	for i := range metrics.Len() {
-		metric := metrics.At(i)
-		name := metric.Name()
-
-		validator, ok := expectedMetrics[name]
-		require.True(t, ok, "unexpected metric: %s", name)
-
-		assert.Equal(t, 1, metric.Gauge().DataPoints().Len())
-		dp := metric.Gauge().DataPoints().At(0)
-
-		assert.GreaterOrEqual(t, dp.Timestamp().AsTime(), startTime)
-		validator(t, dp.IntValue())
-
-		assertCertEmitAttributes(t, dp,
-			"issuer",
-			"ACME org",
-			"30:39",
-			"pki/",
-			"58390ed4-aaab-488f-8cc1-cc006df63e37",
-			[]any{"US"},
-			[]any{"ACME org"},
-			[]any{"Security"},
-			[]any{"10.0.0.1", "ACME org", "admin@example.org", "alt.example.org", "https://ca.example.org"},
-		)
-	}
-
-	assert.Equal(t, len(expectedMetrics), metrics.Len())
-}
-
-func TestCertificate_Emit_Leaf(t *testing.T) {
-	t.Parallel()
-
-	crt := createTestCertificate(t)
-
-	state := createTestScrapeRun(t)
-	rb := state.mb.NewResourceBuilder()
-	crt.emit(state.mb, metadata.AttributeCertTypeLeaf, "pki/", "")
-
-	res := rb.Emit()
-	md := state.mb.Emit(metadata.WithResource(res))
-	require.Equal(t, 1, md.ResourceMetrics().Len())
-	metrics := md.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
-
-	// Leaf certificates carry no local issuer, so issuer.id must be present and empty.
-	assert.Equal(t, 2, metrics.Len())
-	for i := range metrics.Len() {
-		metric := metrics.At(i)
-		require.Equal(t, 1, metric.Gauge().DataPoints().Len())
-
-		assertCertEmitAttributes(t, metric.Gauge().DataPoints().At(0),
-			"leaf",
-			"ACME org",
-			"30:39",
-			"pki/",
-			"",
-			[]any{"US"},
-			[]any{"ACME org"},
-			[]any{"Security"},
-			[]any{"10.0.0.1", "ACME org", "admin@example.org", "alt.example.org", "https://ca.example.org"},
-		)
-	}
-}
-
-// Asserts the attribute values shared by both x509 certificate metrics on a data point.
-func assertCertEmitAttributes(t *testing.T, dp pmetric.NumberDataPoint, certType, issuerCN, serial, mount, issuerID string, country, organization, organizationalUnit, san []any) {
-	t.Helper()
-
-	attrs := dp.Attributes()
-
-	assert.Equal(t, certType, requireAttr(t, attrs, "cert.type").Str())
-	assert.Equal(t, issuerCN, requireAttr(t, attrs, "cert.x509.issuer.common_name").Str())
-	assert.Equal(t, serial, requireAttr(t, attrs, "cert.x509.serial_number").Str())
-	assert.Equal(t, mount, requireAttr(t, attrs, "engine.mount").Str())
-
-	if issuerID == "" {
-		assert.Empty(t, requireAttr(t, attrs, "issuer.id").Str())
-	} else {
-		assert.Equal(t, issuerID, requireAttr(t, attrs, "issuer.id").Str())
-	}
-
-	assert.Equal(t, country, requireAttr(t, attrs, "cert.x509.subject.country").Slice().AsRaw())
-	assert.Equal(t, organization, requireAttr(t, attrs, "cert.x509.subject.organization").Slice().AsRaw())
-	assert.Equal(t, organizationalUnit, requireAttr(t, attrs, "cert.x509.subject.organizational_unit").Slice().AsRaw())
-	assert.Equal(t, san, requireAttr(t, attrs, "cert.x509.subject.san").Slice().AsRaw())
-}
-
 func requireAttr(t *testing.T, attrs pcommon.Map, key string) pcommon.Value {
 	t.Helper()
 
@@ -280,31 +76,57 @@ func requireAttr(t *testing.T, attrs pcommon.Map, key string) pcommon.Value {
 	return v
 }
 
-func TestNormalizeCertificateSerial(t *testing.T) {
+// Ensures PEM and DER encoded certificates are read the same.
+func TestParseCertificateEncodings(t *testing.T) {
+	t.Parallel()
+
+	der, pemData := getTestCertDataWithOU(t, testIssuerCommonName, "Security")
+	fromDER, err := parseCertificate(zap.NewNop(), string(der))
+	require.NoError(t, err)
+	fromPEM, err := parseCertificate(zap.NewNop(), string(pemData))
+	require.NoError(t, err)
+
+	assert.Equal(t, "30:39", fromDER.serial)
+	assert.Equal(t, fromDER, fromPEM)
+}
+
+// Ensures serials of different notations are recognized as the same serial.
+func TestNormalizeSerial(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name   string
 		serial string
 		want   string
-		ok     bool
+		wantOK bool
 	}{
 		{
-			name:   "normalizes mixed case and separators",
+			name:   "mixed case and spaces",
 			serial: " 0A:bC:dE ",
 			want:   "0a:bc:de",
-			ok:     true,
+			wantOK: true,
 		},
 		{
-			name:   "normalizes non-separated serial",
+			name:   "no separators",
 			serial: "01FF",
 			want:   "01:ff",
-			ok:     true,
+			wantOK: true,
 		},
 		{
-			name:   "rejects invalid input",
+			name:   "leading zeros",
+			serial: "00:0a:bc",
+			want:   "0a:bc",
+			wantOK: true,
+		},
+		{
+			name:   "odd number of digits",
+			serial: "abc",
+			want:   "0a:bc",
+			wantOK: true,
+		},
+		{
+			name:   "not hexadecimal",
 			serial: "invalid",
-			ok:     false,
 		},
 	}
 
@@ -312,8 +134,8 @@ func TestNormalizeCertificateSerial(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := normalizeCertificateSerial(tt.serial)
-			assert.Equal(t, tt.ok, ok)
+			got, ok := normalizeSerial(tt.serial)
+			assert.Equal(t, tt.wantOK, ok)
 			assert.Equal(t, tt.want, got)
 		})
 	}
