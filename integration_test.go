@@ -87,6 +87,9 @@ const (
 	// Longer than a throttled scrape,
 	// so the rate limit test sees a single scrape.
 	testRateLimitCollectionInterval = time.Minute
+
+	// Longer than the maximum TTL of the token.
+	testReauthDuration = 30 * time.Second
 )
 
 type tfProjectVars struct {
@@ -178,8 +181,8 @@ type integrationTestCase struct {
 var tokenAuth = authScenario{
 	name: "token",
 	configFunc: func(cfg *config, _ *IntegrationSuite, vars tfProjectVars) {
-		cfg.Auth.AuthType = "token"
-		cfg.Auth.AuthToken.Token = configopaque.String(vars.renewableToken)
+		cfg.Auth.Type = "token"
+		cfg.Auth.Token.Token = configopaque.String(vars.renewableToken)
 	},
 }
 

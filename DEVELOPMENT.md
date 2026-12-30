@@ -47,20 +47,20 @@ The Terraform variables `num_two_tier`, `num_standalone` and `num_leaf` can be a
 # Rate limiting
 Vault and OpenBao can return rate-limit response headers when `enable_rate_limit_response_headers` is enabled (default: `false`) via `/sys/quotas/config`. Quotas can be scoped globally, per namespace, mount, path suffix (glob), or role. When a request exceeds the applicable quota, the store responds with `429` and, when the headers are enabled, a `Retry-After` header giving the seconds remaining before that quota resets. The headers never identify which quota throttled a request, so clients cannot group `429` responses by responsible quota.
 
-The Vault Go SDK cannot handle this on its own. Its retry budget (`MaxRetries`, default 2) is a flat, status-blind attempt counter, so it cannot separate "retry 429 until the quota resets" from "retry 5xx a few times". A count cap is also the wrong bound for rate limiting: a `Retry-After: 0` hot-loop would exhaust the budget right before the reset. This is why the receiver keeps the SDK's internal retries but adds a small custom loop in `vault.rawLogical`.
+The Vault Go SDK cannot handle this on its own. Its retry budget (`MaxRetries`, default 2) is a flat, status-blind attempt counter, so it cannot separate "retry 429 until the quota resets" from "retry 5xx a few times". A count cap is also the wrong bound for rate limiting: a `Retry-After: 0` hot-loop would exhaust the budget right before the reset. This is why the receiver keeps the SDK's internal retries but retries a 429 itself in `vault.rawLogical`.
 
 The approach is a stateless blocking retry. The client never paces requests proactively. Instead, a 429 is retried until it succeeds or the request deadline expires, honoring the server's `Retry-After` and blocking only the throttled request. The request keeps its task slot while waiting, so the remaining slots keep processing other requests and the scraper naturally runs at the rate the store allows.
 
 The logic flow for each request:
 
 1. The SDK first retries up to two times with its default policy (`VAULT_MAX_RETRIES`, default 2); these retries honor `Retry-After` when present.
-2. If the request is still rate limited, the loop in `vault.rawLogical` re-issues it after waiting `Retry-After`, floored at one second plus up to 500ms of jitter.
+2. If the request is still rate limited, `vault.rawLogical` re-issues it after waiting `Retry-After`, floored at one second plus up to 500ms of jitter.
 3. Re-issue until success or the deadline expires — time-bounded, not attempt-bounded.
 
 Retry timing depends on whether the response headers are enabled:
 
-- Enabled (`enable_rate_limit_response_headers=true`, default `false`): the 429 carries `Retry-After` (seconds until the quota resets); both the SDK's retries and the loop honor it.
-- Disabled: the 429 is returned without `Retry-After`; the SDK waits 1s–1.5s per internal retry (scaled by attempt number), and the loop falls back to the one-second floor plus jitter.
+- Enabled (`enable_rate_limit_response_headers=true`, default `false`): the 429 carries `Retry-After` (seconds until the quota resets); both the SDK's retries and `vault.rawLogical` honor it.
+- Disabled: the 429 is returned without `Retry-After`; the SDK waits 1s–1.5s per internal retry (scaled by attempt number), and `vault.rawLogical` falls back to the one-second floor plus jitter.
 
 The whole sequence is bounded by the client's request timeout (default 60s, overridable via `VAULT_CLIENT_TIMEOUT`), which each raw request also applies to the individual call. The SDK's retry count is governed by `VAULT_MAX_RETRIES` and is not overridden by the receiver. Every `429` the scraper receives is counted in the `pkiengine.rate_limit.throttled` metric.
 

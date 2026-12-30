@@ -72,8 +72,6 @@ func TestScrapeReusesCachedLeafCertificates(t *testing.T) {
 	mockSecretStore.On("listIssuers", ctx, testMountPath).Return([]issuerRef{}, nil)
 	mockSecretStore.On("readCertificate", ctx, testMountPath, testCertificateSerialKey).Return(&certificateData{Certificate: string(leafCertPEM)}, nil).Once()
 
-	require.NoError(t, scraper.start(ctx, newMdatagenNopHost()))
-
 	for range 2 {
 		metrics, err := scraper.scrape(ctx)
 		require.NoError(t, err)

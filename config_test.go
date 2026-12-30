@@ -18,8 +18,8 @@ func TestConfig_Validate(t *testing.T) {
 				Timeout: time.Second,
 			},
 			Auth: authConfig{
-				AuthType: authTypeToken,
-				AuthToken: authToken{
+				Type: authTypeToken,
+				Token: authToken{
 					Token: "token",
 				},
 			},
@@ -81,7 +81,7 @@ func TestConfig_Validate(t *testing.T) {
 			name: "unsupported auth type",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = "not implemented"
+				cfg.Auth.Type = "not implemented"
 
 				return cfg
 			}(),
@@ -151,7 +151,7 @@ func TestConfig_Validate(t *testing.T) {
 			name: "token missing token",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthToken.Token = ""
+				cfg.Auth.Token.Token = ""
 
 				return cfg
 			}(),
@@ -161,8 +161,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "approle missing role id",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeAppRole
-				cfg.Auth.AuthAppRole.SecretID = "secret-id"
+				cfg.Auth.Type = authTypeAppRole
+				cfg.Auth.AppRole.SecretID = "secret-id"
 
 				return cfg
 			}(),
@@ -172,8 +172,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "approle missing secret id",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeAppRole
-				cfg.Auth.AuthAppRole.RoleID = "role-id"
+				cfg.Auth.Type = authTypeAppRole
+				cfg.Auth.AppRole.RoleID = "role-id"
 
 				return cfg
 			}(),
@@ -183,8 +183,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "kubernetes missing role",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeKubernetes
-				cfg.Auth.AuthKubernetes.ServiceAccountTokenPath = "/tmp/token"
+				cfg.Auth.Type = authTypeKubernetes
+				cfg.Auth.Kubernetes.ServiceAccountTokenPath = "/tmp/token"
 
 				return cfg
 			}(),
@@ -194,8 +194,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "kubernetes role only",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeKubernetes
-				cfg.Auth.AuthKubernetes.RoleName = "role"
+				cfg.Auth.Type = authTypeKubernetes
+				cfg.Auth.Kubernetes.RoleName = "role"
 
 				return cfg
 			}(),
@@ -205,8 +205,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "jwt missing role",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeJWT
-				cfg.Auth.AuthJWT.Token = "jwt-token"
+				cfg.Auth.Type = authTypeJWT
+				cfg.Auth.JWT.Token = "jwt-token"
 
 				return cfg
 			}(),
@@ -216,8 +216,8 @@ func TestConfig_Validate(t *testing.T) {
 			name: "jwt missing token",
 			c: func() *config {
 				cfg := validConfig()
-				cfg.Auth.AuthType = authTypeJWT
-				cfg.Auth.AuthJWT.RoleName = "role"
+				cfg.Auth.Type = authTypeJWT
+				cfg.Auth.JWT.RoleName = "role"
 
 				return cfg
 			}(),
